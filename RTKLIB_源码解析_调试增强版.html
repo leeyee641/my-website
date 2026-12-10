@@ -1,0 +1,1849 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RTKLIB-EX 2.5.1 源码解析 · 相对定位流程与核心函数（调试增强版 v2）</title>
+<style>
+:root{
+  --bg:#f6f7f9;
+  --fg:#171a1f;
+  --muted:#66707e;
+  --line:#e2e6eb;
+  --card:#ffffff;
+  --accent:#2b57d6;
+  --accent-soft:#eef2fd;
+  --warn:#a15c00;
+  --warn-soft:#fdf6e9;
+  --ok:#0f6f63;
+  --ok-soft:#e9f7f4;
+  --code-bg:#f3f5f8;
+  --mono:"JetBrains Mono","Cascadia Code",Consolas,"SF Mono",Menlo,monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0;background:var(--bg);color:var(--fg);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  font-size:15px;line-height:1.75;-webkit-font-smoothing:antialiased;
+}
+.shell{display:grid;grid-template-columns:272px minmax(0,1fr);align-items:start}
+
+/* ---------- sidebar ---------- */
+.side{
+  position:sticky;top:0;height:100vh;overflow-y:auto;
+  border-right:1px solid var(--line);background:#fbfcfd;
+  padding:28px 0 40px;
+}
+.side-title{padding:0 22px 14px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.side nav{padding:0 12px}
+.side a{
+  display:block;padding:6px 12px;border-radius:7px;color:#3d4653;
+  text-decoration:none;font-size:13.5px;line-height:1.5;margin-bottom:1px;
+  border-left:2px solid transparent;
+}
+.side a:hover{background:#eef1f5;color:var(--fg)}
+.side a.sub{padding-left:26px;font-size:12.8px;color:#5c6673}
+.side a.active{background:var(--accent-soft);color:var(--accent);font-weight:600;border-left-color:var(--accent)}
+.side .grp{margin-top:16px;padding:0 22px 6px;font-size:11px;letter-spacing:.1em;color:#9aa3af;font-weight:600}
+.side-foot{padding:22px 22px 0;font-size:11.5px;color:#9aa3af;line-height:1.6;border-top:1px solid var(--line);margin-top:18px}
+
+/* ---------- main ---------- */
+main{min-width:0;padding:52px 56px 120px;max-width:1040px}
+h1{font-size:31px;line-height:1.3;margin:0 0 10px;letter-spacing:-.4px}
+.lede{color:var(--muted);font-size:15px;margin:0 0 26px;max-width:70ch}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:44px}
+.tag{font-size:12px;padding:3px 10px;border-radius:99px;background:#eceff4;color:#46505d;border:1px solid #e0e5eb;font-family:var(--mono)}
+.tag.a{background:var(--accent-soft);color:var(--accent);border-color:#d8e2fb}
+
+h2{
+  font-size:21px;margin:64px 0 20px;padding-left:14px;position:relative;
+  letter-spacing:-.2px;scroll-margin-top:24px;
+}
+h2::before{content:"";position:absolute;left:0;top:.32em;width:4px;height:1em;background:var(--accent);border-radius:2px}
+h2 .num{font-family:var(--mono);font-size:13px;color:var(--accent);margin-right:8px;font-weight:500}
+h3{font-size:16.5px;margin:34px 0 12px;scroll-margin-top:24px;color:#1d2228}
+h4{font-size:14px;margin:22px 0 8px;color:#37404c}
+p{margin:10px 0}
+ul,ol{margin:10px 0;padding-left:22px}
+li{margin:5px 0}
+code{font-family:var(--mono);font-size:12.8px;background:var(--code-bg);padding:1.5px 5px;border-radius:4px;color:#1d4ed8}
+strong{font-weight:600}
+a{color:var(--accent)}
+
+/* ---------- cards ---------- */
+.card{background:var(--card);border:1px solid var(--line);border-radius:11px;padding:20px 22px;margin:16px 0}
+.card.tight{padding:14px 18px}
+.note{border-left:3px solid var(--warn);background:var(--warn-soft);padding:12px 16px;border-radius:0 8px 8px 0;font-size:14px;margin:16px 0}
+.note b{color:var(--warn)}
+.info{border-left:3px solid var(--accent);background:var(--accent-soft);padding:12px 16px;border-radius:0 8px 8px 0;font-size:14px;margin:16px 0}
+.info b{color:var(--accent)}
+.ok{border-left:3px solid var(--ok);background:var(--ok-soft);padding:12px 16px;border-radius:0 8px 8px 0;font-size:14px;margin:16px 0}
+
+/* ---------- tables ---------- */
+.tw{overflow-x:auto;margin:16px 0;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+table{border-collapse:collapse;width:100%;font-size:13.4px;line-height:1.65}
+th{background:#f4f6f9;text-align:left;padding:10px 14px;font-weight:600;font-size:12.5px;color:#46505d;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 14px;border-bottom:1px solid #eef1f5;vertical-align:top}
+tr:last-child td{border-bottom:none}
+tbody tr:hover{background:#fafbfc}
+td code{white-space:nowrap}
+.mono{font-family:var(--mono);font-size:12.5px}
+.dim{color:var(--muted)}
+
+/* ---------- code ---------- */
+pre{
+  background:#1e2430;color:#dfe5ee;padding:16px 18px;border-radius:10px;
+  overflow-x:auto;font-family:var(--mono);font-size:12.6px;line-height:1.7;margin:14px 0;
+}
+pre .c{color:#8b98ab}
+pre .k{color:#8ab4f8}
+pre .f{color:#f0c674}
+pre .s{color:#a5d6a7}
+pre::-webkit-scrollbar{height:8px}
+pre::-webkit-scrollbar-thumb{background:#3c4557;border-radius:4px}
+
+/* ---------- stepper ---------- */
+.steps{list-style:none;padding:0;margin:22px 0;counter-reset:s}
+.steps>li{position:relative;padding:0 0 22px 46px;counter-increment:s}
+.steps>li::before{
+  content:counter(s);position:absolute;left:0;top:1px;width:26px;height:26px;
+  border-radius:50%;background:var(--accent);color:#fff;font-family:var(--mono);
+  font-size:12.5px;font-weight:600;display:flex;align-items:center;justify-content:center;
+}
+.steps>li::after{content:"";position:absolute;left:12.5px;top:29px;bottom:0;width:1px;background:var(--line)}
+.steps>li:last-child::after{display:none}
+.steps .t{font-weight:600;font-size:14.5px}
+.steps .t code{background:#e9edf4;color:#274069;font-size:12.2px}
+.steps .d{color:#4c5663;font-size:13.8px;margin-top:3px}
+
+/* ---------- flow chain ---------- */
+.chain{display:flex;flex-wrap:wrap;align-items:stretch;gap:0;margin:20px 0}
+.chain .node{
+  flex:1 1 120px;min-width:110px;background:var(--card);border:1px solid var(--line);
+  border-radius:9px;padding:10px 12px;text-align:center;font-size:12.8px;line-height:1.45;
+  display:flex;flex-direction:column;justify-content:center;
+}
+.chain .node b{display:block;font-family:var(--mono);font-size:12.4px;color:var(--accent);margin-bottom:2px}
+.chain .node.k{background:var(--accent-soft);border-color:#cfdcf9}
+.chain .arw{display:flex;align-items:center;justify-content:center;color:#b3bcc7;font-size:15px;padding:0 5px;flex:0 0 auto}
+
+/* ---------- state bar ---------- */
+.sbar{display:flex;margin:18px 0 6px;border-radius:9px;overflow:hidden;border:1px solid var(--line);font-size:11.8px;font-family:var(--mono)}
+.sbar div{padding:10px 8px;text-align:center;border-right:1px solid rgba(255,255,255,.35);line-height:1.4}
+.sbar div:last-child{border-right:none}
+.s1{background:#dfe8fb;color:#274069;flex:3}
+.s1b{background:#c9d8f7;color:#274069;flex:2}
+.s2{background:#e6f2e9;color:#1f5238;flex:2}
+.s3{background:#fdf0d9;color:#7a4a00;flex:2}
+.s4{background:#f0e6f7;color:#553086;flex:1}
+.s5{background:#e4e8ee;color:#3a4552;flex:3}
+.sbar-cap{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);font-family:var(--mono);margin-bottom:24px}
+
+/* ---------- mem blocks ---------- */
+.mem{display:flex;flex-wrap:wrap;gap:4px;margin:16px 0;font-family:var(--mono);font-size:11.5px}
+.mem .b{padding:7px 9px;border-radius:5px;border:1px solid var(--line);background:#fff;white-space:nowrap}
+.mem .b.r{background:#eef2fd;border-color:#d5e1f9;color:#274069}
+.mem .b.b2{background:#eafaf7;border-color:#c8ece4;color:#0f6b60}
+.mem .b.gap{background:#f4f5f7;color:#98a1ad;border-style:dashed}
+
+/* ---------- function details ---------- */
+details.fn{background:var(--card);border:1px solid var(--line);border-radius:10px;margin:10px 0;overflow:hidden}
+details.fn[open]{border-color:#cfd8e6;box-shadow:0 1px 3px rgba(30,40,60,.05)}
+details.fn>summary{
+  cursor:pointer;padding:12px 16px;list-style:none;display:flex;align-items:baseline;
+  gap:10px;flex-wrap:wrap;font-size:14px;
+}
+details.fn>summary::-webkit-details-marker{display:none}
+details.fn>summary::before{content:"▸";color:#9aa3af;font-size:12px;transition:transform .15s}
+details.fn[open]>summary::before{transform:rotate(90deg);color:var(--accent)}
+details.fn>summary .sig{font-family:var(--mono);font-size:12.8px;color:#274069;font-weight:600}
+details.fn>summary .purpose{color:var(--muted);font-size:12.8px}
+details.fn>summary .loc{margin-left:auto;font-family:var(--mono);font-size:11.5px;color:#a6aeb9}
+details.fn .body{padding:2px 16px 16px 38px;border-top:1px dashed #e8ecf1}
+.io{margin:0;font-size:13.6px}
+.io dt{font-weight:600;font-size:12px;letter-spacing:.04em;color:var(--accent);margin:12px 0 3px;text-transform:uppercase}
+.io dd{margin:0;color:#404a57;line-height:1.68}
+
+/* ---------- misc ---------- */
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;font-size:13.5px;margin:12px 0}
+.kv dt{font-family:var(--mono);color:#274069;white-space:nowrap}
+.kv dd{margin:0;color:#48525f}
+hr{border:none;border-top:1px solid var(--line);margin:48px 0}
+.top{position:fixed;right:26px;bottom:26px;width:40px;height:40px;border-radius:50%;background:#fff;border:1px solid var(--line);color:var(--muted);display:flex;align-items:center;justify-content:center;cursor:pointer;text-decoration:none;box-shadow:0 2px 8px rgba(20,30,50,.08);font-size:15px}
+.top:hover{color:var(--accent);border-color:#cfd8e6}
+
+@media (max-width:960px){
+  .shell{grid-template-columns:1fr}
+  .side{position:static;height:auto;border-right:none;border-bottom:1px solid var(--line);padding-bottom:18px}
+  .side nav{max-height:none;display:flex;flex-wrap:wrap;gap:2px}
+  .side a{font-size:12.5px;padding:4px 9px}
+  .side a.sub,.side .grp,.side-foot{display:none}
+  main{padding:28px 20px 80px}
+  h1{font-size:24px}
+  .top{display:none}
+}
+</style>
+<style>
+/* ===== v2 追加样式：断点卡 / 键帽 / 观察表 / 源码地图 ===== */
+.kbd{display:inline-block;font-family:var(--mono);font-size:11.5px;line-height:1.5;padding:1px 6px;border:1px solid #cfd6df;border-bottom-width:2px;border-radius:4px;background:#fff;color:#2b3440;white-space:nowrap}
+.bpcard{border:1px solid var(--line);border-left:3px solid #d64545;border-radius:0 9px 9px 0;background:#fff;padding:13px 17px;margin:12px 0}
+.bpcard .bph{font-family:var(--mono);font-size:12.4px;color:#b03a3a;font-weight:600;margin-bottom:5px;display:flex;align-items:center;gap:7px}
+.bpcard .dot{width:9px;height:9px;border-radius:50%;background:#d64545;flex:0 0 auto}
+.bpcard p{margin:4px 0;font-size:13.6px}
+.bpcard .why{color:#4c5663}
+.loc{font-family:var(--mono);font-size:12.2px;background:#f4f1f1;border:1px solid #ecdcdc;color:#8d3030;padding:1px 6px;border-radius:4px;white-space:nowrap}
+a.loc{text-decoration:none}
+a.loc:hover{background:#fbe9e9;border-color:#dcbcbc;text-decoration:underline}
+.watch{font-family:var(--mono);font-size:12.3px;color:#1d4ed8;background:#f3f5f8;padding:1px 5px;border-radius:4px;white-space:nowrap}
+.expect{font-family:var(--mono);font-size:12.2px;color:#0f6f63;background:var(--ok-soft);padding:1px 6px;border-radius:4px;white-space:nowrap}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:900px){.grid2{grid-template-columns:1fr}}
+.tree{background:#1e2430;color:#cfd8e3;padding:15px 18px;border-radius:10px;overflow-x:auto;font-family:var(--mono);font-size:12.4px;line-height:1.65;margin:14px 0}
+.tree .t2{color:#8ab4f8}
+.tree .t3{color:#f0c674}
+.tree .cm{color:#7f8c9f}
+.chk{list-style:none;padding:0;margin:14px 0}
+.chk li{position:relative;padding:7px 0 7px 30px;border-bottom:1px dashed #e6eaef;font-size:13.8px}
+.chk li:last-child{border-bottom:none}
+.chk li::before{content:"";position:absolute;left:2px;top:11px;width:13px;height:13px;border:1.5px solid #b8c2ce;border-radius:3px;background:#fff}
+.chk li b{color:#1d2228}
+#mapfilter{width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:8px;font-size:13.4px;font-family:var(--mono);background:#fff;margin:6px 0 0}
+#mapfilter:focus{outline:2px solid #cfdcf9;border-color:#9db8f0}
+.hl{background:#fff3c4;padding:0 2px}
+.mini{font-size:12.3px;color:var(--muted)}
+.sh{display:flex;align-items:center;gap:10px;margin:26px 0 6px;font-size:12.6px;color:#8a94a2;font-family:var(--mono)}
+.sh::after{content:"";flex:1;height:1px;background:var(--line)}
+
+</style>
+</head>
+<body>
+<div class="shell">
+
+<aside class="side">
+  <div class="side-title">RTKLIB-EX 源码解析 · v2</div>
+  <nav id="toc">
+    <a href="#s0">0 · 源码概览</a>
+    <a href="#s1">1 · 调度入口 rtkpos()</a>
+    <a href="#s2">2 · 相对定位完整流程</a>
+    <a href="#s2-1" class="sub">2.1 十二个步骤</a>
+    <a href="#s2-2" class="sub">2.2 双差观测方程</a>
+    <a href="#s2-3" class="sub">2.3 状态向量布局</a>
+    <a href="#s3">3 · 核心函数详解</a>
+    <a href="#s3-1" class="sub">3.1 主控与调度</a>
+    <a href="#s3-2" class="sub">3.2 观测模型</a>
+    <a href="#s3-3" class="sub">3.3 状态更新</a>
+    <a href="#s3-4" class="sub">3.4 估计与检核</a>
+    <a href="#s3-5" class="sub">3.5 模糊度固定</a>
+    <a href="#s3-6" class="sub">3.6 单点定位</a>
+    <a href="#s3-7" class="sub">3.7 后处理引擎</a>
+    <a href="#s3-8" class="sub">3.8 数据读取</a>
+    <a href="#s4">4 · 观测值结构体与读写存储</a>
+    <a href="#s4-1" class="sub">4.1 obsd_t</a>
+    <a href="#s4-2" class="sub">4.2 obs_t</a>
+    <a href="#s4-3" class="sub">4.3 读取链路</a>
+    <a href="#s4-4" class="sub">4.4 存储与历元配对</a>
+    <a href="#s5">5 · 全局设定与文件配置</a>
+    <a href="#s5-1" class="sub">5.1 prcopt_t 解算选项</a>
+    <a href="#s5-2" class="sub">5.2 solopt_t / filopt_t</a>
+    <a href="#s5-3" class="sub">5.3 配置文件与选项表</a>
+    <a href="#s5-4" class="sub">5.4 全局静态变量</a>
+    <a href="#s6">6 · 附录：枚举与常量</a>
+    <div class="grp">调试与运行（v2 新增）</div>
+    <a href="#s7">7 · 让代码可以被单步：VS 环境</a>
+    <a href="#s7-1" class="sub">7.1 两条进入工程的路</a>
+    <a href="#s7-2" class="sub">7.2 启动项与调试属性</a>
+    <a href="#s7-3" class="sub">7.3 调试窗口速查</a>
+    <a href="#s7-4" class="sub">7.4 即时窗口与断点</a>
+    <a href="#s7-5" class="sub">7.5 trace 调试法</a>
+    <a href="#s7-6" class="sub">7.6 读码顺序</a>
+    <a href="#s8">8 · 一个历元的单步路线</a>
+    <a href="#s8-1" class="sub">8.1 用 trace 反查分支</a>
+    <a href="#s8-2" class="sub">8.2 第二次固定</a>
+    <a href="#s9">9 · 变量字典与内存布局</a>
+    <a href="#s9-1" class="sub">9.1 x 的分段</a>
+    <a href="#s9-2" class="sub">9.2 列主序索引</a>
+    <a href="#s9-3" class="sub">9.3 y / v / H / R</a>
+    <a href="#s9-4" class="sub">9.4 ssat 卫星状态</a>
+    <a href="#s9-5" class="sub">9.5 一行判定</a>
+    <a href="#s10">10 · 十类故障排查</a>
+    <a href="#s11">11 · 源码地图（可点击）</a>
+    <a href="#s12">12 · 调试检查清单</a>
+  </nav>
+  <div class="side-foot">
+    基于 <code>D:\Downloads\RTKLIB-2.5.1</code><br>
+    原始未修改源码 · 50,722 行 C<br>
+    v2 增补：构建 / 单步 / 变量字典 / 故障排查
+  </div>
+</aside>
+
+<main>
+
+<h1>RTKLIB-EX 源码解析 <span style="font-size:14px;font-weight:500;color:#fff;background:var(--accent);padding:3px 9px;border-radius:99px;vertical-align:6px;letter-spacing:.02em">调试增强版 v2</span></h1>
+<p class="lede">
+  RTK 相对定位的完整调用链、核心函数逐一拆解、观测值数据结构与存取机制、全局选项体系。
+  所有结论均取自 <code>src/</code> 下的实际代码，标注了文件与行号，可直接对照查阅。
+  <br><b>v2 增补（第 7–12 节）</b>：把它跑起来并单步走通——可调试的构建配置、一个历元的 15 步路线、
+  变量字典与内存布局、十类故障的断点排查法、可点击的源码地图。
+</p>
+<div class="meta">
+  <span class="tag a">rtkpos.c · 2457 行</span>
+  <span class="tag">rtkcmn.c · 4301 行</span>
+  <span class="tag">postpos.c · 1493 行</span>
+  <span class="tag">rinex.c · 3223 行</span>
+  <span class="tag">options.c · 578 行</span>
+  <span class="tag">rtklib.h · 1949 行</span>
+  <span class="tag a">Debug 构建</span>
+  <span class="tag a">15 步单步路线</span>
+  <span class="tag a">变量字典</span>
+  <span class="tag a">24 个函数定位</span>
+</div>
+
+<div class="note">
+  <b>先确认版本事实。</b> 目录名为 <code>RTKLIB-2.5.1</code>，但 <code>rtklib.h:79</code> 是
+  <code>#define VER_RTKLIB "EX"</code>，<code>readme.txt</code> 首句写明这是
+  <b>RTKLIB-EX（原 demo5）</b>，上游基线为 <b>RTKLIB 2.4.3</b>，面向低成本 u-blox 接收机优化。
+  它的 <code>rtkpos.c</code> 相比官方 2.4.3 增加了
+  <code>manage_amb_LAMBDA()</code>、<code>intpres()</code>、<code>PMODE_STATIC_START</code> 等私有实现，
+  阅读时不要拿官方 2.4.3 的代码逐行对照。
+</div>
+
+<div class="ok">
+  <b>怎么用这一页。</b> 第 0–6 节回答"这段代码在做什么"，第 7–12 节回答"这一次运行为什么是这个结果"。
+  建议的用法：先用第 2、3 节建立流程骨架，再按第 7 节编出 Debug 版，然后照着第 8 节的 15 步走一个历元，
+  卡住时查第 10 节的故障表。行号全部对应未修改的原始源码，代码一旦改动请按函数名检索。
+</div>
+
+<!-- ============ 0 ============ -->
+<h2 id="s0"><span class="num">0</span>源码概览</h2>
+
+<p>整个工程可以切成五层：<b>应用层</b> 负责参数解析与结果输出，<b>引擎层</b> 驱动历元循环，
+<b>算法层</b> 完成定位解算，<b>数据层</b> 负责观测/星历的解析与缓存，
+<b>基础层</b> 提供时间、坐标、矩阵、数学工具。</p>
+
+<div class="tw">
+<table>
+<thead><tr><th>目录 / 文件</th><th>层</th><th>职责</th><th>关键入口</th></tr></thead>
+<tbody>
+<tr><td class="mono">app/consapp/rnx2rtkp</td><td>应用</td><td>命令行后处理工具，解析 argv 与 .conf，调用 postpos()</td><td class="mono">main()</td></tr>
+<tr><td class="mono">app/qtapp, app/winapp</td><td>应用</td><td>Qt / C++Builder 图形界面（rtkpost、rtknavi…）</td><td class="mono">—</td></tr>
+<tr><td class="mono">src/postpos.c</td><td>引擎</td><td>后处理主循环：读文件、分时段、逐历元喂数据、写结果</td><td class="mono">postpos()</td></tr>
+<tr><td class="mono">src/rtkpos.c</td><td>算法</td><td><b>RTK 核心</b>：单点定位、双差残差、卡尔曼滤波、模糊度固定</td><td class="mono">rtkpos()</td></tr>
+<tr><td class="mono">src/pntpos.c</td><td>算法</td><td>伪距单点定位（SPP），为相对定位提供初始坐标与钟差</td><td class="mono">pntpos()</td></tr>
+<tr><td class="mono">src/ppp.c</td><td>算法</td><td>精密单点定位（非双差，走另一条分支）</td><td class="mono">pppos()</td></tr>
+<tr><td class="mono">src/ephemeris.c</td><td>数据</td><td>广播星历、精密星历、GLONASS/SBAS 星历计算卫星位置与钟差</td><td class="mono">satposs()</td></tr>
+<tr><td class="mono">src/rinex.c</td><td>数据</td><td>RINEX 2/3 观测值、导航电文、钟文件的读写</td><td class="mono">readrnx()</td></tr>
+<tr><td class="mono">src/rtcm3.c, rtcm2.c</td><td>数据</td><td>RTCM 2.x / 3.x 编解码（实时流与 SSR 改正）</td><td class="mono">input_rtcm3()</td></tr>
+<tr><td class="mono">src/stream.c</td><td>数据</td><td>串口、TCP、NTRIP 数据流抽象</td><td class="mono">stropen()</td></tr>
+<tr><td class="mono">src/rtkcmn.c</td><td>基础</td><td>时间/坐标/矩阵/插值/大气模型/默认选项常量</td><td class="mono">filter()</td></tr>
+<tr><td class="mono">src/options.c</td><td>基础</td><td>选项表定义与 .conf 配置文件的读写</td><td class="mono">loadopts()</td></tr>
+<tr><td class="mono">src/solution.c</td><td>输出</td><td>sol_t 解算结果的格式化输出（.pos / NMEA / KML）</td><td class="mono">outsol()</td></tr>
+<tr><td class="mono">src/lambda.c</td><td>算法</td><td>LAMBDA 整周模糊度降相关与搜索</td><td class="mono">lambda()</td></tr>
+<tr><td class="mono">src/rcv/*.c</td><td>数据</td><td>13 种接收机私有二进制协议解析</td><td class="mono">decode_ubx()…</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="info">
+  <b>读源码的推荐顺序：</b>
+  <code>rtkpos()</code> → <code>relpos()</code> → <code>zdres()</code> / <code>ddres()</code> →
+  <code>udstate()</code> → <code>resamb_LAMBDA()</code>。
+  这条链就是 RTK 的全部骨架，其余函数都是它的支撑。
+</div>
+
+<!-- ============ 1 ============ -->
+<h2 id="s1"><span class="num">1</span>调度入口：rtkpos()</h2>
+
+<p><code>rtkpos()</code>（<span class="mono">rtkpos.c:2346</span>）是<b>每个历元调用一次</b>的总入口。
+它不直接做相对定位，而是按 <code>opt-&gt;mode</code> 把请求分派到三条互斥的路径上。</p>
+
+<pre><span class="c">/* rtkpos.c:2346 — 三种模式的分岔点 */</span>
+<span class="k">extern int</span> <span class="f">rtkpos</span>(rtk_t *rtk, <span class="k">const</span> obsd_t *obs, <span class="k">int</span> n, <span class="k">const</span> nav_t *nav)
+{
+    <span class="c">/* 1. 数出流动站与基准站的观测条数：rcv==1 在前，rcv==2 在后 */</span>
+    <span class="k">for</span> (nu=<span class="s">0</span>; nu   &lt;n &amp;&amp; obs[nu   ].rcv==<span class="s">1</span>; nu++);
+    <span class="k">for</span> (nr=<span class="s">0</span>; nu+nr&lt;n &amp;&amp; obs[nu+nr].rcv==<span class="s">2</span>; nr++);
+
+    <span class="c">/* 2. 若滤波器尚未初始化，先用伪距单点定位求流动站概略坐标 */</span>
+    <span class="k">if</span> (rtk-&gt;P[<span class="s">0</span>]==<span class="s">0</span> || rtk-&gt;P[<span class="s">0</span>]&gt;STD_PREC_VAR_THRESH)
+        <span class="f">pntpos</span>(obs, nu, nav, &amp;rtk-&gt;opt, &amp;rtk-&gt;sol, NULL, rtk-&gt;ssat, msg);
+
+    <span class="c">/* 3. 三条互斥出口 */</span>
+    <span class="k">if</span> (opt-&gt;mode==PMODE_SINGLE) { <span class="f">outsolstat</span>(rtk,nav); <span class="k">return</span> <span class="s">1</span>; }   <span class="c">/* 单点：到此为止 */</span>
+    <span class="k">if</span> (opt-&gt;mode&gt;=PMODE_PPP_KINEMA) { <span class="f">pppos</span>(rtk,obs,nu,nav); <span class="k">return</span> <span class="s">1</span>; } <span class="c">/* PPP：走 ppp.c */</span>
+    <span class="k">if</span> (nr==<span class="s">0</span>) { errmsg(rtk,<span class="s">"no base station observation data"</span>); <span class="k">return</span> <span class="s">1</span>; }
+
+    <span class="c">/* 4. 其余全部进入相对定位 */</span>
+    <span class="f">relpos</span>(rtk, obs, nu, nr, nav);
+    rtk-&gt;epoch++;
+    <span class="f">outsolstat</span>(rtk, nav);
+    <span class="k">return</span> <span class="s">1</span>;
+}</pre>
+
+<h3>定位模式与走向</h3>
+<div class="tw">
+<table>
+<thead><tr><th>PMODE</th><th>值</th><th>含义</th><th>处理路径</th><th>典型输出状态</th></tr></thead>
+<tbody>
+<tr><td class="mono">PMODE_SINGLE</td><td>0</td><td>单点定位</td><td>pntpos() 后直接输出</td><td>SOLQ_SINGLE</td></tr>
+<tr><td class="mono">PMODE_DGPS</td><td>1</td><td>伪距差分</td><td>relpos()，但 nf 只做码，不做相位</td><td>SOLQ_DGPS</td></tr>
+<tr><td class="mono">PMODE_KINEMA</td><td>2</td><td>动态相对定位</td><td>relpos() 完整流程</td><td>FLOAT / FIX</td></tr>
+<tr><td class="mono">PMODE_STATIC</td><td>3</td><td>静态相对定位</td><td>relpos()，位置状态用过程噪声约束</td><td>FLOAT / FIX</td></tr>
+<tr><td class="mono">PMODE_STATIC_START</td><td>4</td><td>静态启动后转动态 <span class="dim">(EX 私有)</span></td><td>relpos()，固定成功后自动切 KINEMA</td><td>FLOAT / FIX</td></tr>
+<tr><td class="mono">PMODE_MOVEB</td><td>5</td><td>动基线（基准站也动）</td><td>先对基准站做 pntpos 并低通滤波</td><td>FLOAT / FIX</td></tr>
+<tr><td class="mono">PMODE_FIXED</td><td>6</td><td>固定坐标模式</td><td>坐标由 opt-&gt;ru 给定，不估计</td><td>—</td></tr>
+<tr><td class="mono">PMODE_PPP_*</td><td>7–9</td><td>PPP 三种</td><td>pppos()，与 relpos 无关</td><td>SOLQ_PPP</td></tr>
+</tbody>
+</table>
+</div>
+
+<h3>移动基线的特殊处理</h3>
+<p>当 <code>mode==PMODE_MOVEB</code> 时，基准站坐标不再来自配置文件，而是每个历元用 <code>pntpos(obs+nu, nr, …)</code> 解一次，
+再用指数平滑抑制单点解噪声（<span class="mono">rtkpos.c:2430</span>）：</p>
+<pre>rtk-&gt;rb[i] = <span class="s">0.95</span>*rtk-&gt;rb[i] + <span class="s">0.05</span>*solb.rr[i];   <span class="c">/* 新基准站坐标 */</span>
+rtk-&gt;rb[i+3] = <span class="s">0</span>;                            <span class="c">/* 速度强制归零，避免外推 */</span></pre>
+
+<!-- ============ 2 ============ -->
+<h2 id="s2"><span class="num">2</span>相对定位完整流程</h2>
+
+<p>相对定位的全部逻辑收在 <code>relpos()</code>（<span class="mono">rtkpos.c:1977–2234</span>）一个函数里，约 260 行。
+理解它，就理解了 RTK。它的核心思想是：<b>把双差观测当作量测，用卡尔曼滤波估计「位置 + 双差模糊度」的浮点解，
+再用 LAMBDA 把模糊度整数化，反代回方程得到固定解。</b></p>
+
+<div class="chain">
+  <div class="node"><b>satposs()</b>卫星位置钟差</div><div class="arw">→</div>
+  <div class="node"><b>zdres(base)</b>基准站残差</div><div class="arw">→</div>
+  <div class="node"><b>selsat()</b>共视卫星</div><div class="arw">→</div>
+  <div class="node"><b>udstate()</b>时间更新</div><div class="arw">→</div>
+  <div class="node"><b>zdres(rov)</b>流动站残差</div><div class="arw">→</div>
+  <div class="node"><b>ddres()</b>双差残差</div><div class="arw">→</div>
+  <div class="node k"><b>filter()</b>量测更新</div><div class="arw">→</div>
+  <div class="node k"><b>LAMBDA</b>整数固定</div><div class="arw">→</div>
+  <div class="node"><b>sol</b>输出解</div>
+</div>
+
+<h3 id="s2-1">2.1 十二个步骤</h3>
+
+<ol class="steps">
+<li>
+  <div class="t">分配工作矩阵 · <code>rtkpos.c:1990</code></div>
+  <div class="d">按 <code>n = nu + nr</code>（流动站 + 基准站观测总数）一次性分配
+  <code>rs</code>(6×n 卫星位置速度)、<code>dts</code>(2×n 钟差)、<code>y</code>(2nf×n 零差残差)、
+  <code>e</code>(3×n 视线单位向量)、<code>azel</code>(2×n 方位高度角)、<code>freq</code>(nf×n 载波频率)，
+  并在函数末尾统一 <code>free</code>，不做局部重复分配。</div>
+</li>
+<li>
+  <div class="t">初始化卫星状态 · <code>rtkpos.c:2000</code></div>
+  <div class="d">把 <code>rtk-&gt;ssat[MAXSAT]</code> 里所有卫星的 <code>vsat[]</code> 有效标志、
+  <code>snr_rover[]</code>、<code>snr_base[]</code> 清零。这一步保证了历元之间不会残留上一历元的有效性判断。</div>
+</li>
+<li>
+  <div class="t">计算卫星位置与钟差 · <code>satposs()</code></div>
+  <div class="d">对流动站和基准站的观测<b>一起</b>处理（一次调用算 2n 颗星）。内部按
+  「先用伪距反算信号发射时刻 → 迭代钟差 → 查星历算位置」的顺序执行，
+  输出 <code>rs[6i..6i+5]</code>、<code>dts[2i..2i+1]</code>、<code>var[i]</code>、<code>svh[i]</code>。</div>
+</li>
+<li>
+  <div class="t">基准站零差残差 · <code>zdres(base=1, …)</code> <span class="mono">:2014</span></div>
+  <div class="d">用<b>已知的</b>基准站坐标 <code>rtk-&gt;rb</code> 计算「观测值 − 计算值」的残差，存入
+  <code>y[nu·2nf …]</code>。基准站坐标是精确已知的，所以它的残差里包含了卫星钟差、对流层、电离层、
+  天线相位中心等全部公共误差。失败则报 <code>initial base station position error</code> 并返回。</div>
+</li>
+<li>
+  <div class="t">差分龄期检查 · <code>rtkpos.c:2022–2036</code></div>
+  <div class="d"><code>dt = timediff(流动站时刻, 基准站时刻)</code>；若开启 <code>opt-&gt;intpref</code>
+  则调用 <code>intpres()</code> 对基准站残差做<b>时间插值</b>（EX 分支特性），否则直接用最近的基准站历元。
+  <code>|dt| &gt; opt-&gt;maxtdiff</code>（默认 30 s）即判定龄期超限，本历元放弃解算。</div>
+</li>
+<li>
+  <div class="t">选共视卫星 · <code>selsat()</code> <span class="mono">:2038</span></div>
+  <div class="d">对按卫星号升序排列的两组观测做双指针归并，取卫星号相同且基准站高度角 ≥
+  <code>elmin</code> 的星，输出 <code>sat[k]</code>（卫星号）、<code>iu[k]</code>（流动站数组下标）、
+  <code>ir[k]</code>（基准站数组下标）。返回共视数 <code>ns</code>，为 0 则报
+  <code>no common satellite</code>。</div>
+</li>
+<li>
+  <div class="t">卡尔曼滤波时间更新 · <code>udstate()</code> <span class="mono">:2046</span></div>
+  <div class="d">按状态类型依次传播：<code>udpos()</code> 位置/速度/加速度（按 <code>dynamics</code> 与
+  <code>PMODE</code> 决定过程噪声）→ <code>udion()</code> 电离层 → <code>udtrop()</code> 对流层 →
+  <code>udrcvbias()</code> GLONASS 硬件偏差 → <code>udbias()</code> 相位偏差（含周跳检测与重置）。
+  <b>这是整个 RTK 里最影响结果的一步</b>：<code>x</code>、<code>P</code> 在此被预测到当前历元。</div>
+</li>
+<li>
+  <div class="t">迭代求解 · <code>for (i=0; i&lt;opt-&gt;niter; i++)</code> <span class="mono">:2065</span></div>
+  <div class="d">默认 <code>niter=1</code>，每次迭代做三件事：
+  <br>① <code>zdres(0,…)</code> 用当前状态 <code>xp</code> 算流动站零差残差；
+  <br>② <code>ddres()</code> 组双差残差 <code>v</code>、设计矩阵 <code>H</code>、量测噪声阵 <code>R</code>；
+  <br>③ <code>filter()</code> 做标准卡尔曼量测更新，得到新的 <code>xp</code>、<code>Pp</code>。
+  <br><code>nv &lt; 4</code>（双差个数不足）或 <code>filter</code> 返回非 0 即置 <code>SOLQ_NONE</code> 并跳出。</div>
+</li>
+<li>
+  <div class="t">浮点解后验检核 · <code>valpos()</code> <span class="mono">:2115–2138</span></div>
+  <div class="d">用更新后的状态重算一次 zdres/ddres，检查每个双差残差是否满足
+  <code>v² ≤ (4σ)²</code>。通过则把 <code>xp/Pp</code> 拷回 <code>rtk-&gt;x/P</code>，
+  统计有效卫星数 <code>sol.ns</code>；不足 4 颗降级为 <code>SOLQ_DGPS</code>。</div>
+</li>
+<li>
+  <div class="t">模糊度固定 · <code>manage_amb_LAMBDA()</code> <span class="mono">:2142</span></div>
+  <div class="d">仅当 <code>stat==SOLQ_FLOAT</code> 时执行。该函数先按位置方差、AR 模式、
+  <code>thresar[0]</code> 判断是否值得尝试；再用 <b>部分固定 + 迭代剔除</b> 策略反复调用
+  <code>resamb_LAMBDA()</code>：<code>ddidx()</code> 组单差→双差转换矩阵，<code>lambda()</code> 搜索整数解，
+  ratio 检验通过后用 <code>restamb()</code> 回代，若 <code>modear==ARMODE_FIXHOLD</code>
+  再用 <code>holdamb()</code> 把模糊度当伪观测约束住。成功则 <code>stat=SOLQ_FIX</code>。</div>
+</li>
+<li>
+  <div class="t">固定解后验检核 · <span class="mono">:2145–2168</span></div>
+  <div class="d">用固定解 <code>xa</code> 再算一次 zdres/ddres，通过 <code>valpos</code> 后
+  累加 <code>rtk-&gt;nfix</code>；达到 <code>opt-&gt;minfix</code>（默认 20）才真正 hold 模糊度。
+  若当前是 <code>PMODE_STATIC_START</code>，此时自动切到 <code>PMODE_KINEMA</code>。</div>
+</li>
+<li>
+  <div class="t">保存解与状态 · <span class="mono">:2173–2233</span></div>
+  <div class="d">固定解取 <code>xa/Pa</code>，浮点解取 <code>x/P</code>，写入
+  <code>rtk-&gt;sol.rr[0..2]</code> 与协方差 <code>qr[0..5]</code>（顺序是 <code>xx,yy,zz,xy,yz,zx</code>）；
+  更新 <code>ssat[].pt/ph</code>（上历元相位，供周跳检测）、<code>slipc/lock</code> 计数；
+  最后 <code>rtk-&gt;sol.stat = stat</code>。</div>
+</li>
+</ol>
+
+<h3 id="s2-2">2.2 双差观测方程与残差构造</h3>
+
+<p>RTKLIB 不做「先单差再双差」的两步运算，而是在 <code>ddres()</code> 里直接由零差残差相减得到双差，
+这样只需一次残差计算就能同时服务码和相位。<code>zdres()</code> 给出的是：</p>
+
+<div class="card tight">
+<p style="margin:0"><b>零差残差</b>　<code>y = 观测值 − (几何距离 + 卫星钟差 + 对流层干分量 + 天线相位中心 − 相位缠绕)</code></p>
+</div>
+
+<p>然后 <code>ddres()</code>（<span class="mono">rtkpos.c:1287</span>）按系统、频点、码/相位三个维度循环，
+每个系统内选<b>高度角最高</b>且无周跳的卫星作参考星 <code>i</code>，对其余星 <code>j</code> 构造：</p>
+
+<pre>v[nv] = ( y[<span class="f">iu</span>[i]] - y[<span class="f">ir</span>[i]] ) - ( y[<span class="f">iu</span>[j]] - y[<span class="f">ir</span>[j]] );
+<span class="c">//      ↑ 流动站-基准站(星i)        ↑ 流动站-基准站(星j)   → 双差残差</span>
+
+<span class="k">if</span> (H) <span class="k">for</span> (k=<span class="s">0</span>;k&lt;<span class="s">3</span>;k++)
+    Hi[k] = -e[k+<span class="f">iu</span>[i]*<span class="s">3</span>] + e[k+<span class="f">iu</span>[j]*<span class="s">3</span>];   <span class="c">// 对位置状态的设计矩阵</span></pre>
+
+<p>对应的数学模型（<code>∇Δ</code> 表示站间星间双差）：</p>
+
+<div class="tw">
+<table>
+<thead><tr><th>观测量</th><th>方程</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td>相位</td><td class="mono">∇ΔΦ = ∇Δρ + ∇ΔT − ∇ΔI + λ·∇ΔN + ε</td><td>含整周模糊度 <code>N</code>，是固定解的关键</td></tr>
+<tr><td>伪距</td><td class="mono">∇ΔP = ∇Δρ + ∇ΔT + ∇ΔI + ε</td><td>无模糊度，仅用于浮点解与粗差探测</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>双差之后，卫星钟差、接收机钟差、卫星轨道误差基本抵消；短基线（&lt;10 km）下
+<code>∇ΔI</code>、<code>∇ΔT</code> 也接近零，因此默认 <code>ionoopt=brdc</code>、<code>tropopt=saas</code>
+时这两项不再作为状态估计。只有当 <code>ionoopt==IONOOPT_EST</code> 或
+<code>tropopt>=TROPOPT_EST</code> 时，<code>ddres()</code> 才会把它们作为状态
+（<code>II(sat,opt)</code>、<code>IT(r,opt)</code>）写进 <code>H</code> 并补偿到 <code>v</code>。</p>
+
+<h4>双差残差的权重</h4>
+<p>量测噪声 <code>R</code> 由两部分相乘得到：</p>
+<ul>
+  <li><b>单差协方差</b>：<code>ddcov(nb, n, Ri, Rj, R)</code> 把流动站、基准站各自的观测方差
+  按双差组合 <code>Ri_i + Ri_j + Rj_i + Rj_j</code> 累加，忽略互相关项。</li>
+  <li><b>观测值方差</b>：<code>varerr()</code>（<span class="mono">rtkpos.c:401</span>）用
+  <code>eratio[f]</code>（码/相位误差比，默认 300）+ <code>err[1]</code>（基线相关项）
+  + <code>err[2]/sin(el)</code>（高度角项）+ <code>err[5]</code>（SNR 上限）综合出 σ²，
+  再乘上星历误差方差 <code>var[i]</code>。</li>
+</ul>
+
+<h3 id="s2-3">2.3 状态向量布局</h3>
+
+<p><code>rtk-&gt;x</code> 是一个长度 <code>NX(opt)</code> 的列向量，前 <code>NR(opt)</code> 个是「实数状态」，
+后面 <code>NB(opt)</code> 个是「相位偏差」——后者在固定时被整体替换为整数。<b>索引不是硬编码的，
+而是由宏算出来的</b>（<span class="mono">rtkpos.c:79–92</span>），改 <code>nf</code> 或 <code>ionooopt</code>
+会改变整条索引链，这是读代码时最容易踩的坑。</p>
+
+<div class="sbar">
+  <div class="s1">r<sub>x</sub> r<sub>y</sub> r<sub>z</sub></div>
+  <div class="s1b">v·a (6)</div>
+  <div class="s2">电离层<br>I₁…I<sub>NSAT</sub></div>
+  <div class="s3">对流层<br>ZTD<sub>r</sub> ZTD<sub>b</sub> 梯度</div>
+  <div class="s4">hw</div>
+  <div class="s5">相位偏差 N<sub>sat×nf</sub></div>
+</div>
+<div class="sbar-cap">
+  <span>NP = 3 或 9</span><span>NI = MAXSAT 或 0</span><span>NT = 6 / 2 / 0</span><span>NL = 2 或 0</span><span>NB = MAXSAT × NF</span>
+</div>
+
+<div class="tw">
+<table>
+<thead><tr><th>宏</th><th>定义</th><th>取值（典型）</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td class="mono">NF(opt)</td><td><code>ionoopt==IFLC ? 1 : nf</code></td><td>2</td><td>实际参与解算的频点数，无电离层组合时降为 1</td></tr>
+<tr><td class="mono">NP(opt)</td><td><code>dynamics==0 ? 3 : 9</code></td><td>9</td><td>位置（3）或位置+速度+加速度（9）</td></tr>
+<tr><td class="mono">NI(opt)</td><td><code>ionoopt!=EST ? 0 : MAXSAT</code></td><td>0</td><td>每颗卫星一个天顶电离层延迟状态</td></tr>
+<tr><td class="mono">NT(opt)</td><td><code>tropopt&lt;EST ? 0 : (tropopt&lt;ESTG ? 2 : 6)</code></td><td>0</td><td>两站 ZTD；ESTG 时再加 4 个梯度</td></tr>
+<tr><td class="mono">NL(opt)</td><td><code>glomodear!=AUTOCAL ? 0 : NFREQGLO</code></td><td>0</td><td>GLONASS 接收机通道间硬件偏差</td></tr>
+<tr><td class="mono">NB(opt)</td><td><code>mode&lt;=DGPS ? 0 : MAXSAT*NF</code></td><td>70</td><td>相位偏差（浮点时为实数，固定时为整数）</td></tr>
+<tr><td class="mono">NR(opt)</td><td><code>NP+NI+NT+NL</code></td><td>9</td><td>实数状态个数，也是固定解 <code>na</code></td></tr>
+<tr><td class="mono">NX(opt)</td><td><code>NR+NB</code></td><td>79</td><td>浮点状态总数</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>对应的索引函数：</p>
+<div class="kv">
+  <dt>II(s,opt)</dt><dd>电离层状态索引 = <code>NP + (s-1)</code>，<code>s</code> 为卫星号</dd>
+  <dt>IT(r,opt)</dt><dd>对流层状态索引 = <code>NP + NI + NT/2 × r</code>，<code>r=0</code> 流动站、<code>1</code> 基准站</dd>
+  <dt>IL(f,opt)</dt><dd>GLONASS 硬件偏差 = <code>NP + NI + NT + f</code></dd>
+  <dt>IB(s,f,opt)</dt><dd>相位偏差 = <code>NR + MAXSAT×f + (s-1)</code>　<b>注意：是单差形式存储，双差在 ddres 里现场相减</b></dd>
+</div>
+
+<!-- ============ 3 ============ -->
+<h2 id="s3"><span class="num">3</span>核心函数详解</h2>
+
+<p>下面按模块列出与相对定位直接相关的函数。每条给出<b>源码签名</b>、<b>输入</b>、<b>内部处理</b>、<b>输出</b>，
+以及所在文件行号。点击标题展开。</p>
+
+<h3 id="s3-1">3.1 主控与调度</h3>
+
+<details class="fn" open>
+<summary><span class="sig">rtkpos()</span><span class="purpose">单历元总入口，按模式分派</span><span class="loc">rtkpos.c:2346</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd><code>rtk_t *rtk</code> 滤波器全部状态（<code>x</code>、<code>P</code>、<code>ssat</code>、<code>opt</code>）；<code>const obsd_t *obs</code> 本历元观测数组，<b>流动站在前、基准站在后</b>；<code>int n</code> 总条数；<code>const nav_t *nav</code> 星历与改正数据</dd>
+<dt>过程</dt><dd>① 用 <code>rcv</code> 字段切出 <code>nu</code>、<code>nr</code>；② 若 <code>P[0]==0</code> 或方差过大，先 <code>pntpos()</code> 求概略坐标；③ 检测长时间中断（<code>|tt|&gt;300 s</code>）则重置为静态启动模式；④ 按 <code>mode</code> 分派到 <code>pntpos</code> / <code>pppos</code> / <code>relpos</code>；⑤ <code>outsolstat()</code> 输出</dd>
+<dt>输出</dt><dd>返回值恒为 1（成功流转）；真正的结果写进 <code>rtk-&gt;sol</code>（位置、协方差、状态、卫星数、ratio）</dd>
+</dl></div>
+</details>
+
+<details class="fn">
+<summary><span class="sig">relpos()</span><span class="purpose">RTK 相对定位主流程（第 2 章即此函数）</span><span class="loc">rtkpos.c:1977</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd><code>rtk</code>、<code>obs</code>、<code>nu</code>（流动站观测数）、<code>nr</code>（基准站观测数）、<code>nav</code></dd>
+<dt>过程</dt><dd>见 <a href="#s2-1">2.1 十二个步骤</a>。核心是「基准站残差 → 共视选星 → 时间更新 → 迭代量测更新 → LAMBDA 固定 → 后验检核」</dd>
+<dt>输出</dt><dd><code>int</code>：非 0 表示本历元解算有效；<code>rtk-&gt;sol</code> 被更新，<code>rtk-&gt;x/P</code>（浮点）或 <code>rtk-&gt;xa/Pa</code>（固定）为最终状态</dd>
+</dl></div>
+</details>
+
+<details class="fn">
+<summary><span class="sig">rtkinit() / rtkfree()</span><span class="purpose">滤波器初始化与释放</span><span class="loc">rtkpos.c:2241 / 2279</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd><code>rtk</code>、<code>const prcopt_t *opt</code></dd>
+<dt>过程</dt><dd><code>rtk-&gt;nx = NX(opt)</code>、<code>rtk-&gt;na = NR(opt)</code>（PPP 时改用 <code>pppnx()</code>）；
+分配 <code>x</code>、<code>P</code>、<code>xa</code>、<code>Pa</code> 并清零；<code>ssat</code>、<code>ambc</code> 数组全部归零；
+<code>opt</code> 拷贝一份到 <code>rtk-&gt;opt</code>（运行时可能被改写，如自动切换到 KINEMA）</dd>
+<dt>输出</dt><dd>无返回值。<b>只做内存与标志位初始化，不赋初值</b>——位置初值由第一次 pntpos 提供</dd>
+</dl></div>
+</details>
+
+<h3 id="s3-2">3.2 观测模型</h3>
+
+<details class="fn" open>
+<summary><span class="sig">satposs()</span><span class="purpose">计算卫星位置、速度、钟差</span><span class="loc">ephemeris.c:781</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd><code>gtime_t teph</code> 观测时刻；<code>obs</code>、<code>n</code>；<code>nav</code>；<code>int ephopt</code> 星历类型（<code>EPHOPT_BRDC/PREC/SBAS/SSRAPC/SSRCOM</code>）</dd>
+<dt>过程</dt><dd>对每颗星：① 找任意一个非零伪距 <code>pr</code>；② 反算信号发射时刻 <code>t = t_obs − pr/c</code>；③ 用 <code>ephclk()</code> 或 <code>pephclk()</code> 求卫星钟差并修正发射时刻；④ <code>satpos()</code> 按 <code>ephopt</code> 查广播/精密/SBAS/SSR 星历算位置速度；⑤ 无精密钟差时回落到广播钟差</dd>
+<dt>输出</dt><dd><code>rs[6i..6i+5]</code> 位置(m)+速度(m/s)；<code>dts[2i..2i+1]</code> 钟差(s)+钟漂；<code>var[i]</code> 误差方差(m²)；<code>svh[i]</code> 健康标志（−1 表示无改正数据）</dd>
+</dl></div>
+</details>
+
+<details class="fn" open>
+<summary><span class="sig">zdres()</span><span class="purpose">零差（非差）相位/码残差与视线向量</span><span class="loc">rtkpos.c:1022</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd><code>int base</code>（1=基准站，0=流动站，只影响天线 PCV 与海洋潮汐的取用索引）；<code>obs</code>、<code>n</code>；<code>rs</code>；<code>dts</code>；<code>var</code>；<code>svh</code>；<code>nav</code>；<code>rr[3]</code> 接收机坐标；<code>opt</code></dd>
+<dt>过程</dt><dd>① <code>rr</code> 模长 ≤ 地球半径/2 时直接返回 0（位置未初始化）；② 若开 <code>tidecorr</code>，<code>tidedisp()</code> 加固体潮/海潮/极移位移；③ <code>ecef2pos()</code> 转经纬高；④ 逐星：<code>geodist()</code> 算几何距离与视线向量 → <code>satazel()</code> 算方位高度角并做 <code>elmin</code> 剔除 → <code>satexclude()</code> 剔除不健康星 → 距离加卫星钟差 <code>−c·dts</code> → 加对流层干分量(mod)、天线 PCV、相位缠绕、电离层(若为广播模型)；⑤ 残差 <code>y = 观测 − 计算</code></dd>
+<dt>输出</dt><dd><code>y[(0:1)+i*2nf]</code> 每颗星 2nf 个残差（前 nf 为相位、后 nf 为码），单位 m；<code>e</code> 视线单位向量；<code>azel</code> 方位高度角；<code>freq</code> 各频点载波频率（GLONASS 需按通道号算）</dd>
+</dl></div>
+</details>
+
+<details class="fn" open>
+<summary><span class="sig">ddres()</span><span class="purpose">构造双差残差、设计矩阵、量测噪声</span><span class="loc">rtkpos.c:1213</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd><code>rtk</code>；<code>obs</code>；<code>dt</code> 基站与流动站时差；<code>x</code> 当前状态；<code>P</code> 状态协方差；<code>sat/iu/ir/ns</code> 共视星表；<code>y</code> 零差残差；<code>e</code>；<code>azel</code>；<code>freq</code></dd>
+<dt>过程</dt><dd>① <code>baseline()</code> 算基线长与分量，<code>ecef2pos()</code> 转两站经纬高；② 按系统 <code>m=0..5</code>（GPS/SBS、GLO、GAL、BDS、QZS、IRN）× 频点 × 码/相位三重循环；③ <b>每个系统选高度角最高且未失锁的星作参考星</b>；④ 双差残差 = 两站两星的四项零差残差交叉相减；⑤ <code>H</code> 填位置偏导 <code>−e_i+e_j</code>，若估计电离层/对流层/相位偏差则继续补对应列；⑥ <code>varerr()</code> 与 <code>ddcov()</code> 组 <code>R</code></dd>
+<dt>输出</dt><dd><code>v[nv]</code> 双差新息（m）；<code>H</code>（<code>nx×nv</code>）；<code>R</code>（<code>nv×nv</code>）；<code>vflg[nv]</code> 位编码的卫星/类型/频点标志；返回值 <code>nv</code> 双差个数（&lt;4 视为失败）</dd>
+</dl></div>
+</details>
+
+<details class="fn">
+<summary><span class="sig">selsat()</span><span class="purpose">选共视卫星</span><span class="loc">rtkpos.c:465</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd><code>obs</code>、<code>azel</code>、<code>nu</code>、<code>nr</code>、<code>opt</code>（用 <code>elmin</code>）</dd>
+<dt>过程</dt><dd>双指针归并：两组观测均按卫星号升序，同步推进，卫星号相等且基准站高度角达标才计入</dd>
+<dt>输出</dt><dd><code>sat[k]</code> 卫星号、<code>iu[k]</code> 流动站下标、<code>ir[k]</code> 基准站下标；返回共视数 <code>ns</code></dd>
+</dl></div>
+</details>
+
+<details class="fn">
+<summary><span class="sig">varerr()</span><span class="purpose">观测值误差模型（决定权重）</span><span class="loc">rtkpos.c:401</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd><code>sat</code>、<code>sys</code>、<code>el</code> 高度角、<code>snr_rover</code>、<code>snr_base</code>、<code>opt</code></dd>
+<dt>过程</dt><dd><code>σ² = err[1]² + (err[2]/sin(el))² + err[3]²·baseline² + err[4]²·dop²</code>，再乘系统因子 <code>EFACT_*</code>（GLONASS 1.5、SBAS 3.0），SNR 低时按 <code>err[5]/err[6]</code> 加权放大；相位再乘 <code>eratio[f]</code></dd>
+<dt>输出</dt><dd>单个观测值的方差（m²），供 <code>ddcov()</code> 组阵</dd>
+</dl></div>
+</details>
+
+<details class="fn">
+<summary><span class="sig">ddcov()</span><span class="purpose">由单差方差组双差协方差</span><span class="loc">rtkpos.c:1101</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd><code>nb[]</code> 每颗星累积的双差计数、<code>n</code> 系统数、<code>Ri</code> 流动站方差、<code>Rj</code> 基准站方差</dd>
+<dt>过程</dt><dd>双差方差 = 参考星两站方差之和 + 目标星两站方差之和，互相关项忽略</dd>
+<dt>输出</dt><dd><code>R</code> 对角块（双差之间视为独立）</dd>
+</dl></div>
+</details>
+
+<h3 id="s3-3">3.3 状态更新（时间更新）</h3>
+
+<details class="fn" open>
+<summary><span class="sig">udstate()</span><span class="purpose">时间更新的统一入口</span><span class="loc">rtkpos.c:930</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd><code>rtk</code>（用 <code>rtk-&gt;tt</code> 作为时间间隔）、<code>obs</code>、<code>sat/iu/ir/ns</code>、<code>nav</code></dd>
+<dt>过程</dt><dd>依次调用 <code>udpos()</code> →（条件）<code>udion()</code> →（条件）<code>udtrop()</code> →（条件）<code>udrcvbias()</code> →（<code>mode&gt;DGPS</code>）<code>udbias()</code>。各分支由 <code>opt</code> 开关控制，未启用的状态不占状态空间</dd>
+<dt>输出</dt><dd>无返回值，直接改写 <code>rtk-&gt;x</code> 与 <code>rtk-&gt;P</code>（预测步）</dd>
+</dl></div>
+</details>
+
+<details class="fn">
+<summary><span class="sig">udpos()</span><span class="purpose">位置/速度/加速度的时间更新</span><span class="loc">rtkpos.c:483</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd><code>rtk</code>、<code>tt</code> 时差</dd>
+<dt>过程</dt><dd>按 <code>PMODE</code> 分情况：<b>固定坐标模式</b>不加过程噪声；<b>静态</b>只给位置加极小噪声；<b>动态</b>用状态转移矩阵 <code>F</code> 外推 x/P（<code>dynamics==0</code> 时位置直接继承，<code>1</code> 时加速度为白噪声，<code>2</code> 时加速度为随机游走）；<code>PMODE_STATIC_START</code> 用 <code>VAR_POS</code> 强约束</dd>
+<dt>输出</dt><dd>预测后的位置状态与其协方差块</dd>
+</dl></div>
+</details>
+
+<details class="fn" open>
+<summary><span class="sig">udbias()</span><span class="purpose">相位偏差维护 + 周跳检测 + 模糊度重置</span><span class="loc">rtkpos.c:805</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd><code>rtk</code>、<code>tt</code>、<code>obs</code>、<code>sat/iu/ir/ns</code>、<code>nav</code></dd>
+<dt>过程</dt><dd>① 逐星、逐频点检查 <code>LLI</code> 失锁位、GF（几何无关）组合跳变 <code>&gt; thresslip</code>、多普勒积分跳变 <code>&gt; thresdop</code>、以及 <code>slip</code> 标志，任一触发即判周跳；② 新升起卫星（<code>lock==0</code>）初始化偏差为 <code>相位−码</code>；③ 周跳卫星把 <code>P</code> 对应行列清零并重置为 <code>STD_BIAS</code>；④ GLONASS 若开 <code>AUTOCAL</code>，用站间单差估计通道偏差；⑤ 更新 <code>ssat[].lock/outc/slipc</code> 计数，超 <code>maxout</code> 则重置</dd>
+<dt>输出</dt><dd>修正后的相位偏差状态及其协方差</dd>
+</dl></div>
+</details>
+
+<details class="fn">
+<summary><span class="sig">udion() / udtrop() / udrcvbias()</span><span class="purpose">电离层、对流层、GLONASS 硬件偏差的随机游走</span><span class="loc">rtkpos.c:571 / 601 / 630</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd><code>rtk</code>、<code>tt</code>、（<code>udion</code> 还需 <code>bl</code> 基线长与卫星表）</dd>
+<dt>过程</dt><dd>三者都是随机游走模型：协方差按 <code>prn[i]²·tt</code> 累加。<code>udion</code> 额外按基线长调整噪声（长基线电离层去相关更快），并在中断超 <code>GAP_RESION</code>（120 历元）后重置；<code>udtrop</code> 同时更新流动站与基准站两个 ZTD</dd>
+<dt>输出</dt><dd>对应状态块的预测协方差</dd>
+</dl></div>
+</details>
+
+<details class="fn">
+<summary><span class="sig">detslp_ll / detslp_gf / detslp_dop / detslp_code</span><span class="purpose">四种独立的周跳探测方法</span><span class="loc">rtkpos.c:675 / 724 / 753 / 655</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd><code>rtk</code>、<code>obs</code>、当前 <code>i</code>/<code>j</code>、<code>rcv</code>、阈值</dd>
+<dt>过程</dt><dd><b>LLI</b>：直接读 RINEX 的失锁标志位；<b>GF</b>：<code>L1·λ1 − L2·λ2</code> 的历元间差值；<b>Doppler</b>：用多普勒积分预测的相位与实际相位比较；<b>Code</b>：码相组合跳变</dd>
+<dt>输出</dt><dd>在 <code>ssat[].slip[f]</code> 中置 <code>LLI_SLIP</code> 位</dd>
+</dl></div>
+</details>
+
+<h3 id="s3-4">3.4 估计与检核</h3>
+
+<details class="fn" open>
+<summary><span class="sig">filter()</span><span class="purpose">卡尔曼量测更新（在 rtkcmn.c，全工程共用）</span><span class="loc">rtkcmn.c:1479</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd><code>x</code> 状态（就地更新）、<code>P</code> 协方差（就地更新）、<code>H</code> 设计矩阵（<code>nx×nx</code> 存储、按列偏移）、<code>v</code> 新息、<code>R</code> 量测噪声、<code>nx</code> 状态数、<code>nv</code> 量测数</dd>
+<dt>过程</dt><dd>标准形式，但做了数值优化：先算 <code>HP = H·P</code>，再算 <code>PHP = HP·Hᵀ + R</code>，对 <code>PHP</code> 做 <b>Cholesky 分解</b>求逆得增益 <code>K = P·Hᵀ·(PHP)⁻¹</code>（不显式求逆），最后 <code>x += K·v</code>、<code>P = P − K·HP</code>，并用对称化 <code>P=(P+Pᵀ)/2</code> 抑制数值误差</dd>
+<dt>输出</dt><dd><code>int</code>：0 成功，非 0 表示矩阵奇异（协方差非正定）</dd>
+</dl></div>
+</details>
+
+<details class="fn">
+<summary><span class="sig">valpos()</span><span class="purpose">解的后验残差检核</span><span class="loc">rtkpos.c:1948</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd><code>rtk</code>、<code>v[nv]</code>、<code>R</code>、<code>vflg</code>、<code>nv</code>、<code>thres</code>（调用处固定 4.0）</dd>
+<dt>过程</dt><dd><code>v[i]² &gt; thres²·R[ii]</code> 时判为超限，解析 <code>vflg</code> 的位编码还原卫星对、类型（L/P/C）、频点，写入错误缓冲 <code>errmsg()</code></dd>
+<dt>输出</dt><dd>恒返回 1（本版本只做记录不做否决），但错误信息会进 <code>rtk-&gt;errbuf</code> 与 trace 文件</dd>
+</dl></div>
+</details>
+
+<details class="fn">
+<summary><span class="sig">constbl()</span><span class="purpose">基线长度约束（可选）</span><span class="loc">rtkpos.c:1118</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd><code>rtk</code>、<code>x</code>、<code>P</code>、<code>v/H/R</code>、<code>nv</code>、<code>nb</code></dd>
+<dt>过程</dt><dd>当 <code>opt-&gt;baseline[0] &gt; 0</code> 时，把「已知基线长 − 当前基线长」作为一个额外观测方程追加到 <code>v/H/R</code> 末尾</dd>
+<dt>输出</dt><dd>追加后的 <code>nv</code>（+1）</dd>
+</dl></div>
+</details>
+
+<h3 id="s3-5">3.5 模糊度固定</h3>
+
+<details class="fn" open>
+<summary><span class="sig">manage_amb_LAMBDA()</span><span class="purpose">AR 总控：准入判断 + 部分固定 + 迭代剔除</span><span class="loc">rtkpos.c:1826</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd><code>rtk</code>、<code>bias</code>、<code>xa</code>（输出缓冲）、<code>sat[]</code>、<code>nf</code>、<code>ns</code></dd>
+<dt>过程</dt><dd>① <b>准入</b>：<code>mode&lt;=DGPS</code>、<code>modear==OFF</code>、<code>thresar[0]&lt;1</code>、位置方差均值 <code>&gt; thresar[1]</code> 任一成立则直接跳过；② 上历元未固定且卫星数足够时，<b>主动剔除一颗星</b>再试（<code>excsat</code> 轮转），这是 demo5 抑制错误固定的关键手段；③ 多次调用 <code>resamb_LAMBDA()</code>，按 GPS/GLONASS/SBAS 分组、逐步放宽；④ 记录 <code>prev_ratio1/prev_ratio2</code> 供下一历元决策</dd>
+<dt>输出</dt><dd><code>int</code>：&gt;1 表示固定成功，返回固定的模糊度个数 <code>nb</code>；0 表示跳过；<code>xa</code> 中为固定后的状态，<code>rtk-&gt;sol.ratio/thres</code> 被更新</dd>
+</dl></div>
+</details>
+
+<details class="fn" open>
+<summary><span class="sig">resamb_LAMBDA()</span><span class="purpose">一次完整的 LAMBDA 固定</span><span class="loc">rtkpos.c:1700</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd><code>rtk</code>、<code>bias</code>、<code>xa</code>、<code>gps/glo/sbs</code> 是否参与标志</dd>
+<dt>过程</dt><dd>① <code>ddidx()</code> 生成单差→双差的映射索引 <code>ix[nb][2]</code>，得到双差模糊度浮点值 <code>y</code> 与协方差 <code>Qb</code>；② <code>lambda(nb,2,y,Qb,b,s)</code> 做整数最小二乘搜索，返回最优与次优两组整数解；③ <b>ratio 检验</b>：<code>ratio = s[1]/s[0]</code>，与阈值比较（阈值本身按卫星对数用多项式 <code>ar_poly_coeffs</code> 动态调整）；④ 通过则 <code>restamb()</code> 把整数回代到 <code>xa</code>，并重算协方差</dd>
+<dt>输出</dt><dd><code>nb</code> 固定的模糊度个数，0 表示失败；<code>rtk-&gt;sol.ratio</code>、<code>rtk-&gt;sol.thres</code> 更新</dd>
+</dl></div>
+</details>
+
+<details class="fn">
+<summary><span class="sig">ddidx()</span><span class="purpose">建立双差模糊度索引</span><span class="loc">rtkpos.c:1505</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd><code>rtk</code>、<code>ix</code> 输出数组、<code>gps/glo/sbs</code></dd>
+<dt>过程</dt><dd>对每个系统按高度角排序，选出参考星，把每颗有效星的偏差状态索引与参考星索引配对写入 <code>ix[2k]</code>、<code>ix[2k+1]</code>；跳过周跳、禁用、高度角不足的星</dd>
+<dt>输出</dt><dd><code>nb</code> 双差对个数；<code>ix</code> 索引表</dd>
+</dl></div>
+</details>
+
+<details class="fn">
+<summary><span class="sig">lambda()</span><span class="purpose">LAMBDA 降相关 + 整数搜索</span><span class="loc">lambda.c:180</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd><code>n</code> 模糊度个数、<code>m=2</code>（要几组解）、<code>a</code> 浮点解、<code>Q</code> 协方差</dd>
+<dt>过程</dt><dd><code>lambda_reduction()</code> 做 Z 变换整数高斯降相关，压缩搜索椭球；<code>lambda_search()</code> 用深度优先收缩搜索找最优与次优整数向量；最后反变换回原空间</dd>
+<dt>输出</dt><dd><code>F[nb×2]</code> 两组整数解、<code>s[2]</code> 两组残差平方和；返回 0 成功</dd>
+</dl></div>
+</details>
+
+<details class="fn">
+<summary><span class="sig">holdamb() / restamb()</span><span class="purpose">固定保持与状态回代</span><span class="loc">rtkpos.c:1603 / 1575</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd><code>restamb</code>：<code>rtk</code>、<code>bias</code>、<code>nb</code>、<code>xa</code>；<code>holdamb</code>：<code>rtk</code>、<code>xa</code></dd>
+<dt>过程</dt><dd><b>restamb</b>：把整数双差模糊度按 <code>xa = x − Q·(Qb)⁻¹·(y−b)</code> 回代到实数状态，保证位置与模糊度自洽；<b>holdamb</b>：把已固定的模糊度当作<b>方差极小（<code>varholdamb</code>）的伪观测</b>追加进滤波器，强制后续历元保持整数特性</dd>
+<dt>输出</dt><dd><code>xa/Pa</code> 固定解状态与协方差</dd>
+</dl></div>
+</details>
+
+<h3 id="s3-6">3.6 单点定位（为 RTK 提供初值）</h3>
+
+<details class="fn">
+<summary><span class="sig">pntpos()</span><span class="purpose">伪距单点定位 + 多普勒测速</span><span class="loc">pntpos.c:646</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd><code>obs</code>、<code>n</code>、<code>nav</code>、<code>opt</code>；输出缓冲 <code>sol</code>、<code>azel</code>、<code>ssat</code>、<code>msg</code></dd>
+<dt>过程</dt><dd>① <code>satposs()</code> 算卫星位置钟差；② <code>estpos()</code> 迭代最小二乘解位置与钟差（内部 <code>rescode()</code> 组残差、<code>prange()</code> 算伪距改正）；③ 观测数 ≥6 且开 <code>posopt[4]</code> 时做 <code>raim_fde()</code> 故障检测与剔除；④ 成功后 <code>estvel()</code> 用多普勒解速度</dd>
+<dt>输出</dt><dd><code>sol-&gt;rr[0..2]</code> 位置、<code>rr[3..5]</code> 速度、<code>dtr[]</code> 钟差、<code>qr/qv</code> 协方差、<code>stat=SOLQ_SINGLE</code></dd>
+</dl></div>
+</details>
+
+<details class="fn">
+<summary><span class="sig">estpos() / rescode() / prange()</span><span class="purpose">SPP 的迭代核心</span><span class="loc">pntpos.c:401 / 277 / 110</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd><code>obs</code>、<code>n</code>、<code>rs</code>、<code>dts</code>、<code>var</code>、<code>svh</code>、<code>nav</code>、<code>opt</code></dd>
+<dt>过程</dt><dd><b>prange</b>：把原始伪距加上卫星钟差、TGD、电离层、对流层、天线 PCV，得到「改正后伪距」；<b>rescode</b>：计算残差与设计矩阵（含接收机钟差列），做高度角/SNR 掩膜与粗差剔除；<b>estpos</b>：用 <code>lsq()</code> 迭代求解直到位置增量 &lt; 1e-4 m，最多 10 次</dd>
+<dt>输出</dt><dd><code>sol</code> 位置与钟差、<code>azel</code>、<code>vsat</code> 有效标志、<code>resp</code> 伪距残差</dd>
+</dl></div>
+</details>
+
+<details class="fn">
+<summary><span class="sig">ionocorr() / tropcorr()</span><span class="purpose">电离层与对流层改正</span><span class="loc">pntpos.c:204 / 251</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd><code>time</code>、<code>nav</code>（含广播电离层参数）、<code>sat</code>、<code>pos</code>、<code>azel</code>、<code>opt</code></dd>
+<dt>过程</dt><dd>电离层：按 <code>ionoopt</code> 分流到 Klobuchar 广播模型 / SBAS 格网 / IONEX TEC / 无电离层组合；对流层：Saastamoinen 模型 + <code>tropmapf()</code> 投影函数，或 SBAS 模型</dd>
+<dt>输出</dt><dd>斜路径延迟（m），失败返回 0</dd>
+</dl></div>
+</details>
+
+<h3 id="s3-7">3.7 后处理引擎</h3>
+
+<details class="fn" open>
+<summary><span class="sig">postpos()</span><span class="purpose">后处理总入口</span><span class="loc">postpos.c:1381</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd><code>ts/te/ti/tu</code> 起止时刻与采样间隔、<code>popt/sopt/fopt</code> 三类选项、输入输出文件名列表</dd>
+<dt>过程</dt><dd>① <code>resetsysopts()</code> 复位；② <code>readpreceph()</code> 读精密星历/钟差/DCB/EOP；③ <code>readobsnav()</code> 读全部流动站与基准站观测到 <code>obss</code>；④ 按 <code>tu</code> 切分时段，逐段 <code>execses()</code>；⑤ 正向/反向/组合三种 <code>soltype</code> 的处理与结果合并</dd>
+<dt>输出</dt><dd><code>int</code> 状态码；结果写到 <code>outfile</code> 指定的 .pos 文件</dd>
+</dl></div>
+</details>
+
+<details class="fn" open>
+<summary><span class="sig">procpos()</span><span class="purpose">逐历元循环，真正驱动 rtkpos 的地方</span><span class="loc">postpos.c:434</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd>输出文件指针、<code>popt</code>、<code>sopt</code>、<code>rtk</code>、<code>mode</code>（单方向/组合）</dd>
+<dt>过程</dt><dd><code>while ((nobs = inputobs(...)) &gt;= 0)</code>：① 按 <code>navsys</code> 与 <code>exsats</code> 过滤卫星；② 可选的 SSR 相位偏差改正；③ 调 <code>rtkpos()</code>；④ 按 <code>solstatic</code> 与状态优先级 <code>pri[]={6,1,2,3,4,5,1,6}</code> 决定输出哪一个解；⑤ 组合模式先把正/反向解缓存到 <code>solf/solb</code>，最后统一 <code>combres()</code></dd>
+<dt>输出</dt><dd>无返回值；逐历元写 .pos</dd>
+</dl></div>
+</details>
+
+<details class="fn">
+<summary><span class="sig">inputobs()</span><span class="purpose">取一个历元的流动站+基准站观测</span><span class="loc">postpos.c:255</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd><code>obs</code> 输出缓冲、<code>solq</code> 当前解状态、<code>popt</code></dd>
+<dt>过程</dt><dd>用全局游标 <code>iobsu/iobsr</code>：<code>nextobsf()</code> 统计同一历元同一 <code>rcv</code> 的连续条数；基准站侧若不开插值，则<b>搜索时间最近</b>的基准站历元（前后都找）；<code>intpref</code> 时找第一个不小于流动站时刻的基准站历元供插值</dd>
+<dt>输出</dt><dd>返回拼好的观测条数 <code>n</code>（流动站在前、基准站在后）；−1 表示数据耗尽或用户中断</dd>
+</dl></div>
+</details>
+
+<details class="fn">
+<summary><span class="sig">execses() / execses_b() / execses_r()</span><span class="purpose">单时段解算的装配</span><span class="loc">postpos.c:1043 / 1280 / 1229</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd>时段、选项、文件列表</dd>
+<dt>过程</dt><dd><code>execses_b</code>：<b>b</b>ase——确定基准站坐标（<code>antpos()</code> 按 <code>refpos</code> 从文件/单点平均/RINEX 头取值）、读天线 PCV、<code>setpcv()</code>、开输出文件；<code>execses_r</code>：<b>r</b>over——初始化 <code>rtk_t</code> 并进 <code>procpos()</code>；<code>execses</code> 负责判断是否分时段、是否双向</dd>
+<dt>输出</dt><dd>状态码</dd>
+</dl></div>
+</details>
+
+<details class="fn">
+<summary><span class="sig">readobsnav()</span><span class="purpose">批量读入观测与导航</span><span class="loc">postpos.c:733</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd><code>ts/te/ti</code>、文件列表与数目、<code>prcopt</code>、<code>index</code> 接收机编号</dd>
+<dt>过程</dt><dd>对每个文件调 <code>readrnxt()</code>；同一文件可被拆成多个 <code>rcv</code>（1=流动站，2=基准站）；同时读入导航电文与 SBAS 报文</dd>
+<dt>输出</dt><dd>填充全局 <code>obss</code>（<code>obs_t</code>）、<code>navs</code>（<code>nav_t</code>）、<code>sbss</code>；统计 <code>nepoch</code></dd>
+</dl></div>
+</details>
+
+<h3 id="s3-8">3.8 数据读取</h3>
+
+<details class="fn">
+<summary><span class="sig">readrnx() / readrnxt()</span><span class="purpose">RINEX 读取的对外接口</span><span class="loc">rinex.c:1819 / 1782</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd><code>file</code> 文件名（可含通配符）、<code>rcv</code> 接收机号、<code>opt</code> 选项字符串（如 <code>-SYS=GEC</code>）、时间窗、<code>obs/nav/sta</code> 输出结构</dd>
+<dt>过程</dt><dd><code>readrnxt</code> 展开文件列表 → 逐个 <code>readrnxfile</code>；<code>readrnx</code> 是单文件单时刻的简化封装</dd>
+<dt>输出</dt><dd>读入的观测与导航数据；<code>sta</code> 中的测站信息（含 RINEX 头里的近似坐标、天线高）</dd>
+</dl></div>
+</details>
+
+<details class="fn">
+<summary><span class="sig">readrnxh() / decode_obsh()</span><span class="purpose">解析 RINEX 头</span><span class="loc">rinex.c:657 / 352</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd>文件指针、版本、类型</dd>
+<dt>过程</dt><dd>解析版本号、文件类型（O/N/G/C…）、时间系统、<b>观测类型表 <code>tobs[系统][序号][4]</code></b>、波长因子、测站与天线信息、GLONASS 频偏</dd>
+<dt>输出</dt><dd><code>ver</code>、<code>type</code>、<code>tsys</code>、<code>tobs</code>、<code>sta</code></dd>
+</dl></div>
+</details>
+
+<details class="fn">
+<summary><span class="sig">readrnxobs() / readrnxobsb()</span><span class="purpose">读观测值正文（历元循环）</span><span class="loc">rinex.c:1130 / 1065</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd>文件指针、<code>ver</code>、<code>tsys</code>、<code>tobs</code>、<code>opt</code>、<code>rcv</code></dd>
+<dt>过程</dt><dd><code>readrnxobsb</code> 读一个历元：<code>decode_obsepoch()</code> 解历元行（时刻、标志、卫星数、卫星列表），再逐星 <code>decode_obsdata()</code> 按 <code>tobs</code> 索引把字符串塞进 <code>obsd_t</code>；<code>readrnxobs</code> 外层循环 + 时间筛选 <code>screent()</code> + 周跳保存/恢复</dd>
+<dt>输出</dt><dd><code>obsd_t data[MAXOBS]</code> 数组及其条数 <code>n</code></dd>
+</dl></div>
+</details>
+
+<details class="fn">
+<summary><span class="sig">decode_obsdata()</span><span class="purpose">单行观测字符串 → obsd_t</span><span class="loc">rinex.c:952 附近</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd>运行中的卫星号 <code>sat</code>、<code>ver</code>、系统掩膜 <code>mask</code>、信号索引 <code>index[]</code>、目标 <code>obsd_t</code></dd>
+<dt>过程</dt><dd>按 <code>tobs</code> 的列顺序逐字段解析：相位 <code>L</code>、伪距 <code>P</code>、多普勒 <code>D</code>、信噪比 <code>SNR</code>、失锁标志 <code>LLI</code>；RINEX 3 要按 <code>code[]</code> 把观测类型映射到频点槽位；<code>-SYS=</code> 掩膜外的系统整条丢弃</dd>
+<dt>输出</dt><dd>填充 <code>obsd_t.time/sat/code[]/L[]/P[]/D[]/SNR[]/LLI[]</code></dd>
+</dl></div>
+</details>
+
+<details class="fn">
+<summary><span class="sig">addobsdata()</span><span class="purpose">观测记录追加（动态数组增长）</span><span class="loc">rinex.c:952</span></summary>
+<div class="body"><dl class="io">
+<dt>输入</dt><dd><code>obs_t *obs</code>、<code>const obsd_t *data</code></dd>
+<dt>过程</dt><dd><code>nmax</code> 不足时：首次分配 <code>NINCOBS=262144</code> 条，之后每次<b>翻倍</b> <code>realloc</code>；失败则整体释放并归零</dd>
+<dt>输出</dt><dd>1 成功、−1 失败；<code>obs-&gt;n</code> 自增，数据写入 <code>obs-&gt;data[n]</code></dd>
+</dl></div>
+</details>
+
+<hr>
+
+<!-- ============ 4 ============ -->
+<h2 id="s4"><span class="num">4</span>观测值结构体与读写存储</h2>
+
+<h3 id="s4-1">4.1 obsd_t：单星单历元观测记录</h3>
+
+<p><code>obsd_t</code>（<span class="mono">rtklib.h:588</span>）是整个数据处理的最小单元——<b>一颗卫星在一个历元的所有频点观测</b>。
+数组维度用 <code>NFREQ+NEXOBS</code>，默认 <code>NFREQ=3</code>（L1/L2/L5）、<code>NEXOBS=0</code>（扩展观测，如北斗 B1C/B2a 之外的信号）。</p>
+
+<div class="tw">
+<table>
+<thead><tr><th>字段</th><th>类型</th><th>含义</th><th>单位 / 取值</th></tr></thead>
+<tbody>
+<tr><td class="mono">time</td><td>gtime_t</td><td>接收机采样时刻，<b>统一为 GPST</b>（RINEX UTC 会在读入时经 <code>utc2gpst()</code> 转换）</td><td>秒</td></tr>
+<tr><td class="mono">sat</td><td>uint8_t</td><td>卫星编号，由 <code>satno(sys,prn)</code> 编码</td><td>1–MAXSAT</td></tr>
+<tr><td class="mono">rcv</td><td>uint8_t</td><td><b>接收机号</b>，区分流动站与基准站</td><td>1=流动站，2=基准站</td></tr>
+<tr><td class="mono">freq</td><td>uint8_t</td><td>GLONASS 频分通道号，用于算 <code>FREQ1_GLO + k·DFRQ1_GLO</code></td><td>0–13</td></tr>
+<tr><td class="mono">LLI[]</td><td>uint8_t</td><td>失锁标志位，bit0=周跳、bit1=半周、bit2=未知</td><td>位标志</td></tr>
+<tr><td class="mono">code[]</td><td>uint8_t</td><td><b>观测码类型索引</b>，指向全局表 <code>obscodes[]</code>（如 "1C"、"2W"）</td><td>索引值</td></tr>
+<tr><td class="mono">L[]</td><td>double</td><td>载波相位观测值</td><td><b>周（cycle）</b>，乘 λ 才变米</td></tr>
+<tr><td class="mono">P[]</td><td>double</td><td>伪距观测值</td><td>米</td></tr>
+<tr><td class="mono">D[]</td><td>float</td><td>多普勒频移</td><td>Hz</td></tr>
+<tr><td class="mono">SNR[]</td><td>float</td><td>信噪比</td><td>dB·Hz</td></tr>
+<tr><td class="mono">Lstd[] / Pstd[]</td><td>float</td><td>相位/码的标准差（部分接收机私有协议提供，RINEX 无）</td><td>周 / 米</td></tr>
+<tr><td class="mono">timevalid</td><td>int</td><td>时间标记是否有效</td><td>0/1</td></tr>
+<tr><td class="mono">eventime</td><td>gtime_t</td><td>事件时刻（RINEX 事件标志行的时间）</td><td>秒</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="note">
+  <b>两个必须记住的细节：</b><br>
+  ① <code>L[]</code> 的单位是<b>周</b>，不是米。<code>zdres()</code> 里通过 <code>lam = CLIGHT/freq</code> 换算后才与 <code>P[]</code> 同量纲，
+  换算出错是最常见的自研代码 bug 来源。<br>
+  ② 值为 <code>0.0</code> 表示<b>该频点无观测</b>，不是「观测为零」。所有 <code>if (obs.L[i] != 0.0)</code> 的判断都源于此约定。
+</div>
+
+<h3 id="s4-2">4.2 obs_t：观测数据集容器</h3>
+
+<pre><span class="c">/* rtklib.h:605 —— 一个可增长的观测记录数组 */</span>
+<span class="k">typedef struct</span> {
+    <span class="k">int</span>     n, nmax;    <span class="c">/* 当前条数 / 已分配容量 */</span>
+    <span class="k">int</span>     flag;      <span class="c">/* 历元标志 0:ok 1:断电 >1:事件 */</span>
+    <span class="k">int</span>     rcvcount;  <span class="c">/* 接收机事件计数 */</span>
+    <span class="k">int</span>     tmcount;   <span class="c">/* 时间标记计数 */</span>
+    obsd_t *data;      <span class="c">/* 记录数组，按时间顺序连续存放 */</span>
+} obs_t;</pre>
+
+<p>关键点：<code>obs_t</code> 是<b>一维扁平数组</b>，没有任何按历元或按卫星的索引结构。
+区分「历元」靠 <code>time</code> 字段，区分「流动站/基准站」靠 <code>rcv</code> 字段，
+遍历时用 <code>nextobsf()/nextobsb()</code> 现场数边界。</p>
+
+<h3 id="s4-3">4.3 读取链路</h3>
+
+<div class="chain">
+  <div class="node"><b>readrnx()</b>入口</div><div class="arw">→</div>
+  <div class="node"><b>readrnxt()</b>展开文件</div><div class="arw">→</div>
+  <div class="node"><b>readrnxfile()</b>单文件</div><div class="arw">→</div>
+  <div class="node"><b>readrnxh()</b>解析头</div><div class="arw">→</div>
+  <div class="node"><b>readrnxobs()</b>历元循环</div><div class="arw">→</div>
+  <div class="node"><b>readrnxobsb()</b>读一历元</div><div class="arw">→</div>
+  <div class="node k"><b>decode_obsdata()</b>字段解析</div><div class="arw">→</div>
+  <div class="node k"><b>addobsdata()</b>追加存储</div>
+</div>
+
+<p>以 <code>readrnxobs()</code> 为核心的一段实际代码（<span class="mono">rinex.c:1147–1190</span>），
+展示了「读 → 转时系 → 周跳保存 → 时间筛选 → 加 <code>rcv</code> → 存」的完整处理：</p>
+
+<pre><span class="k">while</span> ((n=<span class="f">readrnxobsb</span>(fp,opt,ver,tsys,tobs,&amp;flag,data,sta))&gt;=<span class="s">0</span> &amp;&amp; stat&gt;=<span class="s">0</span>) {
+
+    <span class="k">for</span> (i=<span class="s">0</span>;i&lt;n;i++) {
+        <span class="c">/* UTC → GPST */</span>
+        <span class="k">if</span> (*tsys==TSYS_UTC) data[i].time = <span class="f">utc2gpst</span>(data[i].time);
+        <span class="f">saveslips</span>(slips, data+i);          <span class="c">/* 保存原始 LLI 周跳信息 */</span>
+    }
+    <span class="c">/* 按时间窗筛除不需要的历元 */</span>
+    <span class="k">if</span> (n&gt;<span class="s">0</span> &amp;&amp; !<span class="f">screent</span>(data[<span class="s">0</span>].time,ts,te,tint)) <span class="k">continue</span>;
+
+    <span class="k">for</span> (i=<span class="s">0</span>;i&lt;n;i++) {
+        <span class="f">restslips</span>(slips, data+i);          <span class="c">/* 恢复周跳标志 */</span>
+        data[i].rcv = (<span class="k">uint8_t</span>)rcv;        <span class="c">/* 打上接收机编号 */</span>
+        <span class="k">if</span> ((stat=<span class="f">addobsdata</span>(obs, data+i))&lt;<span class="s">0</span>) <span class="k">break</span>;
+    }
+}</pre>
+
+<div class="info">
+  <b>为什么 <code>rcv</code> 这么重要？</b> 同一个时间点，流动站和基准站的观测被追加进<b>同一个</b> <code>obs_t</code> 数组，
+  唯一区分就是 <code>rcv</code>。后处理时先读完流动站文件（<code>rcv=1</code>）再读基准站文件（<code>rcv=2</code>），
+  最后由 <code>inputobs()</code> 按时间配对成 <code>[流动站这批][基准站这批]</code> 交给 <code>rtkpos()</code>。
+  <code>rtkpos</code> 开头那两个 <code>for</code> 循环能数出 <code>nu</code>/<code>nr</code>，正是依赖 <b>rcv 有序排列</b>这个前提。
+</div>
+
+<h3 id="s4-4">4.4 存储与历元配对</h3>
+
+<h4>内存布局</h4>
+<p>假设两个文件都按 30 s 采样、每历元 12 颗星，<code>obs.data[]</code> 里的排布是：</p>
+
+<div class="mem">
+  <div class="b r">t=0 rcv=1 s3</div><div class="b r">… s7</div>
+  <div class="b b2">t=0 rcv=2 s3</div><div class="b b2">… s9</div>
+  <div class="b gap">⟵ 历元 0 ⟶</div>
+  <div class="b r">t=30 rcv=1 s3</div><div class="b r">… s7</div>
+  <div class="b b2">t=30 rcv=2 s3</div><div class="b b2">… s9</div>
+  <div class="b gap">⟵ 历元 1 ⟶</div>
+  <div class="b gap">……</div>
+</div>
+
+<div class="tw">
+<table>
+<thead><tr><th>环节</th><th>数据结构</th><th>行为</th></tr></thead>
+<tbody>
+<tr><td>读入阶段</td><td>单历元缓冲 <code>obsd_t data[MAXOBS]</code></td><td><code>readrnxobsb()</code> 一次填满一个历元的记录，<code>MAXOBS=96</code>，超出部分丢弃并 trace 告警</td></tr>
+<tr><td>累积阶段</td><td>全局 <code>static obs_t obss</code></td><td><code>addobsdata()</code> 逐条追加；容量从 <code>NINCOBS=262144</code> 起步，满则 <code>×2</code> 扩容，<b>一次性读完全部文件常驻内存</b></td></tr>
+<tr><td>配对阶段</td><td>游标 <code>iobsu</code> / <code>iobsr</code></td><td><code>inputobs()</code> 用 <code>nextobsf()</code> 数出同历元同 <code>rcv</code> 的连续条数，拼进 <code>obs[MAXOBS*2]</code>（注意是 2 倍，容纳两站）</td></tr>
+<tr><td>解算阶段</td><td><code>rtkpos()</code> 的入参</td><td>只读不改；<code>zdres/ddres</code> 通过 <code>iu[]/ir[]</code> 下标间接访问</td></tr>
+<tr><td>实时模式</td><td><code>rtcm_t.obs</code> / <code>obuf</code></td><td><code>rtksvr</code> / <code>rtkrcv</code> 不走全量缓存，每历元解码后直接复用同一块缓冲</td></tr>
+</tbody>
+</table>
+</div>
+
+<h4>历元边界判定</h4>
+<pre><span class="c">/* postpos.c:194 —— 向前数：从 i 开始，同一历元、同一接收机的连续记录数 */</span>
+<span class="k">static int</span> <span class="f">nextobsf</span>(<span class="k">const</span> obs_t *obs, <span class="k">int</span> *i, <span class="k">int</span> rcv)
+{
+    <span class="k">for</span> (n=<span class="s">0</span>; *i+n&lt;obs-&gt;n; n++) {
+        <span class="k">if</span> (obs-&gt;data[*i+n].rcv!=rcv) <span class="k">break</span>;              <span class="c">/* 换了接收机 → 边界 */</span>
+        <span class="k">if</span> (n&gt;<span class="s">0</span> &amp;&amp; <span class="f">timediff</span>(obs-&gt;data[*i+n].time, obs-&gt;data[*i].time)&gt;DTTOL) <span class="k">break</span>; <span class="c">/* 换了时刻 → 边界 */</span>
+    }
+    <span class="k">return</span> n;
+}</pre>
+<p><code>DTTOL</code> 是时间容差（一般模式 0.005 s，实时模式 0.025 s），
+避免浮点误差把同一历元误判成两个。<code>nextobsb()</code> 是它的反向版本，用于 <code>soltype=backward</code>。</p>
+
+<h4>输出侧</h4>
+<p>结果不走 <code>obs_t</code>，而是 <code>sol_t</code>：<code>rtk-&gt;sol</code> 由 <code>relpos()</code> 填好后，
+经 <code>outsolstat()</code>（写统计/trace）与 <code>outsol()</code>（写 .pos 主结果）落地。
+<code>sol_t</code> 中 <code>rr[6]</code> 前三个是位置、<code>qr[6]</code> 按 <code>xx,yy,zz,xy,yz,zx</code> 顺序存协方差，
+<code>stat</code> 字段即 <code>SOLQ_FIX/FLOAT/DGPS/NONE</code>，是判断解质量最直接的依据。</p>
+
+<hr>
+
+<!-- ============ 5 ============ -->
+<h2 id="s5"><span class="num">5</span>全局设定与文件配置</h2>
+
+<p>RTKLIB 的参数体系分三层：<b>解算选项 <code>prcopt_t</code></b>、<b>输出选项 <code>solopt_t</code></b>、
+<b>文件路径 <code>filopt_t</code></b>。三者通过 <code>options.c</code> 里的一张 <code>opt_t sysopts[]</code> 表
+统一映射到 <code>.conf</code> 文本的键名上。</p>
+
+<h3 id="s5-1">5.1 prcopt_t：解算选项（最核心）</h3>
+
+<p>定义在 <span class="mono">rtklib.h:1043–1107</span>，共约 80 个字段。默认值在
+<code>prcopt_default</code>（<span class="mono">rtkcmn.c:204</span>）。下表只列对相对定位有实质影响的部分。</p>
+
+<div class="tw">
+<table>
+<thead><tr><th>字段</th><th>含义</th><th>默认</th><th>影响</th></tr></thead>
+<tbody>
+<tr><td class="mono">mode</td><td>定位模式 <code>PMODE_*</code></td><td>KINEMA</td><td>决定走 pntpos / relpos / pppos</td></tr>
+<tr><td class="mono">soltype</td><td>解算方向 0 前向 / 1 后向 / 2 组合</td><td>FORWARD</td><td>组合模式跑两遍再优选</td></tr>
+<tr><td class="mono">nf</td><td>频点数 1/2/3</td><td>2</td><td>直接决定 <code>NB=MAXSAT×NF</code>，即模糊度状态个数</td></tr>
+<tr><td class="mono">navsys</td><td>系统掩膜位或</td><td>G+R+E+C</td><td>按位剔除系统，1=GPS 2=SBAS 4=GLO 8=GAL 16=QZS 32=BDS 64=IRN</td></tr>
+<tr><td class="mono">elmin</td><td>高度角掩膜（<b>弧度</b>）</td><td>15°</td><td>配置文件写的是角度，<code>loadopts</code> 时乘 <code>D2R</code></td></tr>
+<tr><td class="mono">snrmask</td><td>信噪比掩膜，9 个高度角档位</td><td>关闭</td><td>低 SNR 观测直接不参与解算</td></tr>
+<tr><td class="mono">sateph</td><td>星历类型 <code>EPHOPT_*</code></td><td>BRDC</td><td>广播 / 精密 / SBAS / SSR</td></tr>
+<tr><td class="mono">modear</td><td>模糊度策略 0 off/1 cont/2 inst/3 fixhold</td><td>3</td><td>是否固定、是否保持；<code>0</code> 时永远只有浮点解</td></tr>
+<tr><td class="mono">glomodear</td><td>GLONASS AR 策略</td><td>3</td><td><code>2=autocal</code> 会额外估计通道偏差状态 <code>NL</code></td></tr>
+<tr><td class="mono">maxout</td><td>失锁重置计数（历元）</td><td>20</td><td>相位中断超过此值即重置模糊度</td></tr>
+<tr><td class="mono">minfixsats</td><td>最少固定卫星数</td><td>4</td><td><code>ddidx</code> 返回的双差数须 ≥ 此值−1</td></tr>
+<tr><td class="mono">minfix</td><td>连续固定多少次才 hold</td><td>20</td><td>防误固定的门槛</td></tr>
+<tr><td class="mono">ionoopt</td><td>电离层 0 off/1 brdc/2 sbas/3 iflc/4 est/5 tec</td><td>BRDC</td><td>选 <code>EST</code> 才增加 <code>NI=MAXSAT</code> 个状态</td></tr>
+<tr><td class="mono">tropopt</td><td>对流层 0 off/1 saas/2 sbas/3 est/4 est+grad</td><td>SAAS</td><td>选 <code>EST</code> 增加 <code>NT=2</code>，<code>ESTG</code> 增加 6</td></tr>
+<tr><td class="mono">dynamics</td><td>动力学模型 0 无/1 速度/2 加速度</td><td>0</td><td>决定 <code>NP=3</code> 还是 <code>9</code>，动态场景建议开</td></tr>
+<tr><td class="mono">tidecorr</td><td>潮汐改正位或 1 固体 2 海潮 4 极移</td><td>0</td><td><code>zdres()</code> 里调用 <code>tidedisp()</code></td></tr>
+<tr><td class="mono">niter</td><td>滤波迭代次数</td><td>1</td><td>增大可改善线性化误差，代价是耗时</td></tr>
+<tr><td class="mono">intpref</td><td>基准站残差时间插值</td><td>0</td><td>基线采样率不一致时很有用（EX 特性）</td></tr>
+<tr><td class="mono">eratio[]</td><td>码/相位误差比（每频点）</td><td>300</td><td>相位权重，直接决定浮点解收敛速度</td></tr>
+<tr><td class="mono">err[8]</td><td>误差模型系数</td><td>见下</td><td>[保留, 常数, 高度角, 基线长, 多普勒, SNR上限, SNR, 接收机std]</td></tr>
+<tr><td class="mono">std[3]</td><td>初值标准差 偏差/电离层/对流层</td><td>30, 0.03, 0.3</td><td>滤波器初始 P 的对角元</td></tr>
+<tr><td class="mono">prn[6]</td><td>过程噪声 偏差/电离层/对流层/水平加速度/垂直加速度/位置</td><td>1e-4,1e-3,1e-4,0.1,1e-2,0</td><td>随机游走强度，决定滤波器跟随能力</td></tr>
+<tr><td class="mono">thresar[8]</td><td>AR 检验阈值</td><td>[0]=3.0</td><td>[0] 为 ratio 门限，[5]/[6] 为按卫星数调整的下/上限</td></tr>
+<tr><td class="mono">thresslip</td><td>GF 周跳阈值</td><td>0.05 m</td><td>越小越敏感，过大易漏检</td></tr>
+<tr><td class="mono">maxtdiff</td><td>差分龄期上限</td><td>30 s</td><td>超限本历元不解算</td></tr>
+<tr><td class="mono">baseline[2]</td><td>基线长约束 {长度, σ}</td><td>0（不用）</td><td>静态已知基线可强约束</td></tr>
+<tr><td class="mono">rb[3] / ru[3]</td><td>基准站 / 流动站已知坐标（ECEF）</td><td>0</td><td><code>refpos</code> 决定是否采用</td></tr>
+<tr><td class="mono">refpos</td><td>基准站坐标来源 0 配置/1 单点平均/2 pos文件/3 RINEX头/4 RTCM</td><td>0</td><td><code>antpos()</code> 按此分支取值</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>默认的观测误差项（<span class="mono">rtkcmn.c:214</span>）：</p>
+<pre>{<span class="s">100.0</span>, <span class="s">0.003</span>, <span class="s">0.003</span>, <span class="s">0.0</span>, <span class="s">1.0</span>, <span class="s">52.0</span>, <span class="s">0.0</span>, <span class="s">0.0</span>}
+<span class="c">// [0]保留  [1]常数项0.3cm  [2]高度角项0.3cm  [3]基线项(关)  [4]多普勒1Hz</span>
+<span class="c">// [5]SNR上限52dBHz  [6]SNR项(关)  [7]接收机标准差(关)</span></pre>
+
+<h3 id="s5-2">5.2 solopt_t 与 filopt_t</h3>
+
+<div class="tw">
+<table>
+<thead><tr><th>结构</th><th>作用</th><th>关键字段</th></tr></thead>
+<tbody>
+<tr><td class="mono">solopt_t</td><td>输出格式控制</td><td><code>posf</code> 输出格式（LLH/XYZ/ENU/NMEA/STAT/GSIF）、<code>times</code> 时系、<code>timef/timeu</code> 时间格式与小数位、<code>degf</code> 度分秒、<code>outhead/outopt/outvel</code> 是否输出头/选项/速度、<code>height</code> 大地高还是正常高、<code>geoid</code> 高程基准、<code>sstat</code> 统计等级、<code>trace</code> 调试等级、<code>sep</code> 分隔符</td></tr>
+<tr><td class="mono">filopt_t</td><td>外部文件路径</td><td><code>satantp</code> 卫星天线 PCV、<code>rcvantp</code> 接收机天线 PCV、<code>stapos</code> 测站坐标、<code>geoid</code> 大地水准面、<code>iono</code> IONEX、<code>dcb</code> 码偏差、<code>eop</code> 地球定向参数、<code>blq</code> 海潮负荷、<code>tempdir</code>、<code>geexe</code>、<code>solstat</code>、<code>trace</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<h3 id="s5-3">5.3 配置文件与选项表</h3>
+
+<p><code>options.c</code> 里 <code>sysopts[]</code>（<span class="mono">options.c:67</span>）把「文本键名 ↔ 结构体字段地址 ↔ 类型 ↔ 枚举说明」
+绑在一起，约 129 条。格式为：</p>
+
+<pre>EXPORT opt_t sysopts[] = {
+    {<span class="s">"pos1-posmode"</span>,    <span class="s">3</span>, (<span class="k">void</span> *)&amp;prcopt_.mode,    MODOPT},
+    <span class="c">/*  ↑键名         ↑格式  ↑字段地址              ↑枚举标签 */</span>
+    {<span class="s">"pos1-elmask"</span>,     <span class="s">1</span>, (<span class="k">void</span> *)&amp;elmask_,       <span class="s">"deg"</span>},
+    {<span class="s">"pos2-arthres"</span>,    <span class="s">1</span>, (<span class="k">void</span> *)&amp;prcopt_.thresar[<span class="s">0</span>], <span class="s">""</span>},
+    ...
+};</pre>
+
+<p>格式位含义：<b>0</b>=整型、<b>1</b>=浮点、<b>2</b>=字符串、<b>3</b>=枚举（要查枚举标签表反解成数值）。</p>
+
+<h4>一个真实的配置文件</h4>
+<p><code>data/config/f9p_ppk.conf</code>（节选）——注意 <code>#</code> 后面是枚举含义注释，
+<code>loadopts()</code> 解析时会忽略：</p>
+
+<pre>pos1-posmode       =kinematic    <span class="c"># (0:single,1:dgps,2:kinematic,3:static,...)</span>
+pos1-frequency     =l1+l2        <span class="c"># (1:l1,2:l1+l2,3:l1+l2+l5,4:l1+l2+l5+l6)</span>
+pos1-soltype       =combined     <span class="c"># (0:forward,1:backward,2:combined,...)</span>
+pos1-elmask        =15           <span class="c"># (deg)</span>
+pos1-ionoopt       =brdc         <span class="c"># (0:off,1:brdc,2:sbas,3:dual-freq,4:est-stec,...)</span>
+pos1-tropopt       =saas         <span class="c"># (0:off,1:saas,2:sbas,3:est-ztd,4:est-ztdgrad)</span>
+pos1-navsys        =45           <span class="c"># (1:gps+2:sbas+4:glo+8:gal+16:qzs+32:bds+64:navic)</span>
+pos2-armode        =fix-and-hold <span class="c"># (0:off,1:continuous,2:instantaneous,3:fix-and-hold)</span>
+pos2-gloarmode     =fix-and-hold
+pos2-arthres       =3</pre>
+
+<div class="info">
+  <b>注意 <code>pos1-navsys=45</code></b>：45 = 32+8+4+1 = BDS+GAL+GLO+GPS，
+  <b>不含</b> SBAS(2) 与 QZSS(16)。配置文件里这是位或之和，不是序号，改错会导致系统性缺星。
+</div>
+
+<h4>读写函数</h4>
+<div class="tw">
+<table>
+<thead><tr><th>函数</th><th>位置</th><th>作用</th></tr></thead>
+<tbody>
+<tr><td class="mono">loadopts(file, opts)</td><td>options.c:340</td><td>逐行解析 <code>key=value</code>，用 <code>searchopt()</code> 查表定位字段，<code>str2opt()</code> 按格式转换后写入</td></tr>
+<tr><td class="mono">saveopts(file, mode, comment, opts)</td><td>options.c:385</td><td>反向输出，把结构体写成带注释的 .conf，rtkpost 的「Save Options」即此函数</td></tr>
+<tr><td class="mono">searchopt(name, opts)</td><td>options.c:264</td><td>字符串查表，大小写敏感</td></tr>
+<tr><td class="mono">str2opt / opt2str</td><td>options.c:281 / 298</td><td>文本 ↔ 值的双向转换，枚举类型要遍历标签</td></tr>
+<tr><td class="mono">resetsysopts()</td><td>options.c:519</td><td>把 <code>prcopt_/solopt_/filopt_</code> 恢复成默认值</td></tr>
+<tr><td class="mono">getsysopts / setsysopts</td><td>options.c:551 / 568</td><td>取/存当前全局选项快照（GUI 切换配置时用）</td></tr>
+</tbody>
+</table>
+</div>
+
+<h3 id="s5-4">5.4 全局静态变量</h3>
+
+<p>RTKLIB 是典型的 C 风格工程，没有上下文对象，大量状态靠 <code>static</code> 全局变量承载。
+这对单线程后处理没问题，但<b>做多线程并行时必须格外小心</b>——这也是你想加速时的关键约束。</p>
+
+<div class="tw">
+<table>
+<thead><tr><th>变量</th><th>文件</th><th>作用</th><th>并发风险</th></tr></thead>
+<tbody>
+<tr><td class="mono">prcopt_ / solopt_ / filopt_</td><td>options.c</td><td>选项表的实际存储实体，<code>sysopts[]</code> 里的指针都指向它</td><td class="mono">高：全局唯一</td></tr>
+<tr><td class="mono">obss / navs / sbss</td><td>postpos.c</td><td>全部观测、导航、SBAS 数据</td><td class="mono">高</td></tr>
+<tr><td class="mono">iobsu / iobsr / isbs</td><td>postpos.c</td><td>历元游标，<code>inputobs()</code> 靠它推进</td><td class="mono">高</td></tr>
+<tr><td class="mono">reverse / aborts</td><td>postpos.c</td><td>解算方向、中断标志</td><td class="mono">高</td></tr>
+<tr><td class="mono">solf / solb / rbf / rbb</td><td>postpos.c</td><td>正/反向解缓存，<code>soltype=combined</code> 时用</td><td class="mono">中</td></tr>
+<tr><td class="mono">msgtype / outfile</td><td>rtksvr.c</td><td>实时流类型与输出</td><td class="mono">中</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="note">
+  <b>如果要并行化：</b> <code>rtk_t</code> 本身是<b>可重入</b>的（每个 <code>rtk_t</code> 独立持有 <code>x/P/ssat/opt</code>），
+  真正阻塞并发的是 <code>postpos.c</code> 那批全局变量和 <code>options.c</code> 的三份单例选项。
+  合理做法是：每个线程独立 <code>rtkinit()</code>，把 <code>obs_t</code> 按历元切段后分发，
+  并绕开 <code>postpos()</code> 直接调用 <code>rtkpos()</code>。
+</div>
+
+<hr>
+
+<!-- ============ 6 ============ -->
+<h2 id="s6"><span class="num">6</span>附录：枚举与常量</h2>
+
+<h3>关键常量</h3>
+<div class="tw">
+<table>
+<thead><tr><th>宏</th><th>值</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td class="mono">NFREQ</td><td>3</td><td>载波频点数（L1/L2/L5）</td></tr>
+<tr><td class="mono">NEXOBS</td><td>0</td><td>扩展观测数，编译期可加大以容纳更多信号</td></tr>
+<tr><td class="mono">MAXOBS</td><td>96</td><td>单历元最大观测条数</td></tr>
+<tr><td class="mono">MAXSAT</td><td>依系统开关</td><td>GPS32+GLO27+GAL36+QZS10+CMP50+IRN14+SBS+LEO</td></tr>
+<tr><td class="mono">NINCOBS</td><td>262144</td><td><code>addobsdata</code> 首次分配的观测条数</td></tr>
+<tr><td class="mono">DTTOL</td><td>0.005 / 0.025 s</td><td>时间容差，历元边界判定用</td></tr>
+<tr><td class="mono">MAXRCV</td><td>64</td><td>最大接收机编号</td></tr>
+<tr><td class="mono">FREQL1 / L2 / L5</td><td>1575.42 / 1227.60 / 1176.45 MHz</td><td>载波频率，λ = c/f</td></tr>
+</tbody>
+</table>
+</div>
+
+<h3>解状态 SOLQ_*</h3>
+<div class="tw">
+<table>
+<thead><tr><th>值</th><th>名称</th><th>含义</th><th>定位精度量级</th></tr></thead>
+<tbody>
+<tr><td>0</td><td class="mono">SOLQ_NONE</td><td>无解</td><td>—</td></tr>
+<tr><td>1</td><td class="mono">SOLQ_FIX</td><td>整周模糊度固定解</td><td>cm 级</td></tr>
+<tr><td>2</td><td class="mono">SOLQ_FLOAT</td><td>浮点解</td><td>dm 级</td></tr>
+<tr><td>3</td><td class="mono">SOLQ_SBAS</td><td>SBAS 增强</td><td>m 级</td></tr>
+<tr><td>4</td><td class="mono">SOLQ_DGPS</td><td>伪距差分</td><td>亚米–米级</td></tr>
+<tr><td>5</td><td class="mono">SOLQ_SINGLE</td><td>单点定位</td><td>米级</td></tr>
+<tr><td>6</td><td class="mono">SOLQ_PPP</td><td>精密单点定位</td><td>cm–dm 级</td></tr>
+<tr><td>7</td><td class="mono">SOLQ_DR</td><td>航位推算</td><td>—</td></tr>
+</tbody>
+</table>
+</div>
+
+<h3>电离层 / 对流层 / 星历选项</h3>
+<div class="tw">
+<table>
+<thead><tr><th>IONOOPT</th><th>含义</th><th>TROPOPT</th><th>含义</th><th>EPHOPT</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td>0 OFF</td><td>不改正（短基线可用）</td><td>0 OFF</td><td>不改正</td><td>0 BRDC</td><td>广播星历</td></tr>
+<tr><td>1 BRDC</td><td>Klobuchar 广播模型</td><td>1 SAAS</td><td>Saastamoinen</td><td>1 PREC</td><td>精密星历 SP3+CLK</td></tr>
+<tr><td>2 SBAS</td><td>SBAS 格网</td><td>2 SBAS</td><td>SBAS 模型</td><td>2 SBAS</td><td>广播+SBAS</td></tr>
+<tr><td>3 IFLC</td><td>无电离层组合（<b>nf 降为 1</b>）</td><td>3 EST</td><td>估计 ZTD</td><td>3 SSRAPC</td><td>广播+SSR(APC)</td></tr>
+<tr><td>4 EST</td><td>当作状态估计</td><td>4 ESTG</td><td>ZTD+梯度</td><td>4 SSRCOM</td><td>广播+SSR(COM)</td></tr>
+<tr><td>5 TEC</td><td>IONEX 格网</td><td colspan="2"></td><td colspan="2"></td></tr>
+<tr><td>6 QZS</td><td>QZSS 广播模型</td><td colspan="2"></td><td colspan="2"></td></tr>
+</tbody>
+</table>
+</div>
+
+<h3>AR 模式与 GLONASS AR</h3>
+<div class="kv">
+  <dt>ARMODE_OFF=0</dt><dd>不固定，永远输出浮点解</dd>
+  <dt>ARMODE_CONT=1</dt><dd>连续：模糊度跨历元延续，适合静态/低速</dd>
+  <dt>ARMODE_INST=2</dt><dd>瞬时：每历元独立固定，抗动态但需星况好</dd>
+  <dt>ARMODE_FIXHOLD=3</dt><dd>固定并保持：固定后当伪观测强约束，最稳但误固定会持续</dd>
+  <dt>GLO_ARMODE_AUTOCAL=2</dt><dd>自动标定 GLONASS 通道间码相偏差，会启用 <code>NL=NFREQGLO=2</code> 个额外状态</dd>
+</div>
+
+<div class="card" style="margin-top:44px">
+  <h4 style="margin-top:0">溯源提示</h4>
+  <p style="margin-bottom:0;font-size:13.5px;color:#4c5663">
+    本文所有行号对应 <code>D:\Downloads\RTKLIB-2.5.1\RTKLIB-2.5.1\</code> 下的原始未修改源码
+    （全部文件时间戳 2026-06-23 02:09）。若代码被修改过，行号会漂移，请以函数名检索而不是行号跳转。
+  </p>
+</div>
+
+<!-- ================= 7 ================= -->
+<h2 id="s7"><span class="num">7</span>让代码"可以被单步"：Visual Studio 环境</h2>
+
+<p>读懂静态代码只是第一步。要真正把它跑起来、逐行看状态怎么变，前面六节还缺三样东西：
+<b>能下断点的二进制</b>、<b>一个历元的行进路线</b>、<b>能看懂每个变量的字典</b>。
+本节补第一样，第 8、9 节补后两样。以下步骤按 <b>Visual Studio Community 2026</b> 编写。</p>
+
+<div class="info">
+  <b>本机已验证的环境（2026-12 实测）。</b>
+  Visual Studio Community 2026 · 18.10.12217.157 ·
+  <code>D:\Program Files\Microsoft Visual Studio\18\Community</code> ·
+  已安装组件 <code>VC.Tools.x86.x64</code> 与 <code>VC.CMake.Project</code> ·
+  自带 <b>CMake 4.3.1-msvc1</b>，默认生成器 <b>Visual Studio 18 2026</b>（<code>-A x64</code>）。
+</div>
+
+<div class="info">
+  <b>为什么不能直接调 bin 里的 exe。</b> 那是 Release 版：<code>/O2</code> 会把
+  <code>ns</code>、<code>nv</code>、<code>i</code> 这类局部变量放进寄存器，监视窗口直接显示
+  "该变量已优化掉"，单步时行号还会来回跳。必须先有一个 <b>Debug + 符号</b> 的版本。
+</div>
+
+<h3 id="s7-1">7.1 两条进入工程的路</h3>
+
+<h4>路线 A：直接"打开文件夹"（推荐，不用敲命令）</h4>
+
+<ol class="steps">
+  <li><span class="t">VS 菜单：文件 → 打开 → 文件夹</span><span class="d">选择 <code>D:\Downloads\RTKLIB-2.5.1\RTKLIB-2.5.1</code>（含 <code>CMakeLists.txt</code> 的根目录），不是 <code>src</code> 子目录。</span></li>
+  <li><span class="t">等状态栏出现"CMake 生成已完成"</span><span class="d">VS 会自动读取 <code>CMakeLists.txt</code> 并生成缓存。配置下拉框选 <b>x64-Debug</b>（默认就是 Debug）。</span></li>
+  <li><span class="t">解决方案资源管理器 → 切到"CMake 目标视图"</span><span class="d">在 <code>rnx2rtkp</code> 上右键 → <b>设为启动项</b>。此时按 <span class="kbd">F5</span> 就能跑。</span></li>
+  <li><span class="t">配启动参数</span><span class="d">右键 <code>rnx2rtkp</code> → <b>调试和启动设置</b>，会打开 <code>launch.vs.json</code>，按下表填 <code>args</code> 与 <code>cwd</code>。</span></li>
+</ol>
+
+<h4>路线 B：生成 .sln（传统用法，和网上教程一致）</h4>
+
+<p>用"<b>Developer PowerShell for VS 2026</b>"（开始菜单可搜到，它会把 <code>cl.exe</code>、<code>cmake</code> 加进 PATH）：</p>
+
+<pre><span class="c">:: 在源码根目录执行（默认生成器已是 VS 18 2026，-G 可省）</span>
+cmake -S . -B build-debug -A x64
+cmake --build build-debug --config Debug --target rnx2rtkp
+
+<span class="c">:: 然后用 VS 打开解决方案（注意是 .slnx，不是 .sln）</span>
+start build-debug\rtklib.slnx</pre>
+
+<p class="mini">CMake 4.3 + VS 2026 生成的是 <b><code>rtklib.slnx</code></b>（新的 XML 解决方案格式），
+不再是老教程里的 <code>rtklib.sln</code>。双击即可用 VS 2026 打开，行为与 .sln 一致。</p>
+
+<p>打开后右键 <b>rnx2rtkp</b> 项目 → <b>设为启动项目</b>，再按 7.2 填调试属性。</p>
+
+<div class="ok">
+  <b>这套命令已在本机跑通（2026-12 实测）。</b> VS Community 2026 · CMake 4.3.1-msvc1 · MSVC 19.51，
+  Debug 构建产物：<code>bin\Debug\rnx2rtkp.exe</code>（68,608 字节，含 <code>rnx2rtkp.pdb</code> 1.0 MB）、
+  <code>lib\Debug\rtklib.dll</code>（2.6 MB，含 <code>rtklib.pdb</code> 2.5 MB），
+  解决方案文件是 <code>build-debug\rtklib.slnx</code>。
+  编译期只有若干 <code>C4819</code>（源码含非 GBK 字符），可忽略。
+  用这份 Debug 版重解同一份数据，<b>120 个历元与 Release 版逐字节相同</b>——说明 Debug 不影响数值，
+  可以放心用它做基线对照。
+</div>
+
+<div class="note">
+  <b>三个必踩的坑。</b>
+  <ol style="margin:6px 0 0 0">
+    <li><b>产物不在你猜的地方。</b> <code>app\consapp\CMakeLists.txt:2</code> 把
+      <code>EXECUTABLE_OUTPUT_PATH</code> 写死成 <code>${PROJECT_SOURCE_DIR}/bin</code>；VS 是多配置生成器，
+      实际一般是 <code>bin\Debug\rnx2rtkp.exe</code>。别手填 exe 路径，用 <code>$(TargetPath)</code>
+      或直接在 CMake 目标视图里启动。</li>
+    <li><b>DLL 在 <code>lib\Debug\</code>，不在 exe 旁边（实测）。</b>
+      <code>src\CMakeLists.txt:42</code> 是 <code>add_library(rtklib SHARED ...)</code>，
+      <code>LIBRARY_OUTPUT_PATH</code> 指向 <code>lib\</code>，所以产物是
+      <code>bin\Debug\rnx2rtkp.exe</code> + <code>lib\Debug\rtklib.dll</code>。
+      不处理就启动失败，退出码 <code>0xC0000135</code>（STATUS_DLL_NOT_FOUND）。
+      把 <code>lib\Debug\rtklib.dll</code> 拷到 <code>bin\Debug\</code>，或在调试属性的
+      <b>环境</b>里加 <code>PATH=...\lib\Debug;%PATH%</code>。</li>
+    <li><b>更阴的坑：当前目录里的旧 DLL 会被优先加载。</b> Windows 搜索顺序里当前目录排在 PATH 之前，
+      所以你若在数据目录（那里恰好有一份用户自己放的 Release <code>rtklib.dll</code>）里直接启动 Debug 版 exe，
+      程序会<b>静默加载那份旧 DLL</b>：能跑、结果看着也对，但断点进 <code>rtklib.dll</code> 里的函数
+      （<code>tropmodel</code>、<code>filter</code>…）会提示"无可用源"，而且你改的源码根本没生效。
+      判断方法：调试时打开 <b>调试 → 窗口 → 模块</b>，看 <code>rtklib.dll</code> 的路径与时间戳是不是
+      <code>lib\Debug</code> 下那个。</li>
+    <li><b>工作目录不对 = 一启动就退出。</b> RINEX 是相对路径，默认工作目录是
+      <code>$(ProjectDir)</code>，必须改成数据所在文件夹，否则立刻 <code>error : no input file</code>。</li>
+  </ol>
+</div>
+
+<h3 id="s7-2">7.2 设置启动项与调试属性</h3>
+
+<p>无论走哪条路线，最后都要落到这三个字段上（路线 A 写在 <code>launch.vs.json</code>，
+路线 B 写在 项目属性 → 调试）：</p>
+
+<div class="tw"><table>
+<thead><tr><th style="width:160px">字段</th><th>值</th><th style="width:230px">说明</th></tr></thead>
+<tbody>
+<tr><td>命令 / 可执行文件</td><td><code>$(TargetPath)</code></td><td>指向本次构建的 exe，换配置自动跟随</td></tr>
+<tr><td>命令参数</td><td class="mono">-p 3 -x 4 -y 2 -o D:\tmp\dbg.pos 30400920.05o 07590920.05o 07590920.05n</td><td>见下</td></tr>
+<tr><td>工作目录</td><td class="mono">D:\rtk_test</td><td>放 RINEX 的目录</td></tr>
+<tr><td>环境</td><td class="mono">PATH=D:\Downloads\...\lib\Debug;%PATH%</td><td>DLL 不在同级时才需要</td></tr>
+</tbody></table></div>
+
+<p>三个开关在调试期的分工：<code>-p 3</code> 静态模式；<code>-x 4</code> 把内部量写进
+<code>dbg.pos.trace</code>（函数入口、<code>zhd/map</code>、残差、<code>x=</code> 向量）；
+<code>-y 2</code> 额外写 <code>dbg.pos.stat</code>（逐星 <code>$SAT</code> 残差）。
+断点停在半路时，这两个文件就是你"上一次运行的现场"。</p>
+
+<h3 id="s7-3">7.3 调试窗口速查</h3>
+
+<p>VS 默认只显示"解决方案资源管理器"。调试开始后，从<b>调试 → 窗口</b>里把这些打开，按用途取用：</p>
+
+<div class="tw"><table>
+<thead><tr><th style="width:190px">窗口</th><th style="width:120px">快捷键</th><th>什么时候用</th></tr></thead>
+<tbody>
+<tr><td><b>监视 1–4</b></td><td><span class="kbd">Ctrl</span>+<span class="kbd">Alt</span>+<span class="kbd">W</span>,1</td><td>放第 9 节那些固定表达式（<code>rtk-&gt;nx</code>、<code>ns</code>、<code>nv</code>）</td></tr>
+<tr><td><b>自动窗口</b></td><td><span class="kbd">Ctrl</span>+<span class="kbd">Alt</span>+<span class="kbd">V</span>,<span class="kbd">A</span></td><td>临时看当前行与上一行用到的变量，不用手打</td></tr>
+<tr><td><b>局部变量</b></td><td><span class="kbd">Ctrl</span>+<span class="kbd">Alt</span>+<span class="kbd">V</span>,<span class="kbd">L</span></td><td>看 <code>ns/nv/i/nf/stat</code> 这些局部量的当前值</td></tr>
+<tr><td><b>调用堆栈</b></td><td><span class="kbd">Ctrl</span>+<span class="kbd">Alt</span>+<span class="kbd">C</span></td><td>确认"我到底在谁调谁"；双击任一层可切换上下文并查看该层局部变量</td></tr>
+<tr><td><b>断点</b></td><td><span class="kbd">Ctrl</span>+<span class="kbd">Alt</span>+<span class="kbd">B</span></td><td>集中管理条件、命中次数、跟踪点</td></tr>
+<tr><td><b>内存</b></td><td><span class="kbd">Ctrl</span>+<span class="kbd">Alt</span>+<span class="kbd">M</span>,1</td><td>看 <code>rtk-&gt;x</code> / <code>P</code> 的原始字节，验证列主序布局</td></tr>
+<tr><td><b>反汇编</b></td><td><span class="kbd">Ctrl</span>+<span class="kbd">Alt</span>+<span class="kbd">D</span></td><td>只在怀疑"源码与执行不一致"（比如 Release 内联）时才用</td></tr>
+</tbody></table></div>
+
+<h3 id="s7-4">7.4 即时窗口与三类断点</h3>
+
+<p><b>即时窗口</b>（调试 → 窗口 → 即时，<span class="kbd">Ctrl</span>+<span class="kbd">Alt</span>+<span class="kbd">I</span>）
+是单步调试里效率最高的工具：不用改代码就能求值，甚至能改变量让程序走另一条分支。</p>
+
+<pre>&gt; rtk-&gt;nx
+419
+&gt; rtk-&gt;ssat[6].azel[1]*57.29577951308232
+16.05
+&gt; rtk-&gt;sol.ratio
+39.7
+&gt; rtk-&gt;sol.ratio = 1000      <span class="c">/* 直接改，下一句就能看到"固定"分支被走通 */</span></pre>
+
+<div class="note">
+  <b>即时窗口不认识宏。</b> <code>R2D</code>、<code>IT(0,opt)</code>、<code>NF(opt)</code>、<code>NR(opt)</code>
+  都是预处理宏，求值器报"未定义标识符"。要么写算好的数字（<code>57.29577951308232</code>、<code>3</code>），
+  要么在源码里临时加 <code>int it0=IT(0,opt);</code> 再观察 <code>it0</code>。
+</div>
+
+<div class="grid2">
+<div class="bpcard">
+  <div class="bph"><span class="dot"></span>条件断点 · 只停你关心的那颗星</div>
+  <p class="why">在 <span class="loc">rtkpos.c:1285</span>（<code>v[nv]=...</code>）下断点，右键 → 条件，填
+  <span class="watch">sat[j]==7 &amp;&amp; frq==0 &amp;&amp; !code</span>。否则一个历元要停 24 次。</p>
+</div>
+<div class="bpcard">
+  <div class="bph"><span class="dot"></span>跟踪点 · 不中断的 printf</div>
+  <p class="why">断点右键 → 操作（旧版叫"跟踪点"），勾选"打印消息"并填
+  <code>nv={nv} ratio={rtk-&gt;sol.ratio}</code>，继续执行。等于免费的日志，不用重编译。</p>
+</div>
+<div class="bpcard">
+  <div class="bph"><span class="dot"></span>数据断点 · 抓"高程什么时候被改"</div>
+  <p class="why">调试 → 新建断点 → 数据断点，地址填 <code>&amp;rtk-&gt;x[2]</code>，条件 <code>!= 0</code>。
+  这是唯一能抓住"某次越界/误写改了状态"的手段（原生调试最多 4 个）。</p>
+</div>
+<div class="bpcard">
+  <div class="bph"><span class="dot"></span>命中次数 · 直接跳到第 N 次</div>
+  <p class="why">断点设置里把"命中次数"设为 <code>= 4</code>，就停在第四个历元的这一行——正好是第一次固定解，
+  比按 3 次 <span class="kbd">F5</span> 稳。</p>
+</div>
+</div>
+
+<h3 id="s7-5">7.5 不想开调试器时的 trace 法</h3>
+
+<p>只想确认一个值，改代码 + <code>trace()</code> 往往比开调试器更快。本工程 CMake 已定义
+<code>-DTRACE</code>（根 <code>CMakeLists.txt:22</code>），所以 <code>trace()</code> 一定可用：</p>
+
+<pre>trace(3,"MYDBG : nv=%d ns=%d posvar=%.6f\n", nv, ns, rtk-&gt;P[0]);
+<span class="c">// -x 3 即写入 .trace；级别 3 是"每历元"，4/5 是"每颗星/每矩阵"</span></pre>
+
+<p>经验值：<code>-x 4</code> 一个历元约 300–500 行，1 小时 30 s 数据约 900 KB，完全可以用文本工具检索。
+<code>grep "zhd="</code> 得到的就是每颗星的对流层干延迟——比在调试器里翻结构体快得多。</p>
+
+<h3 id="s7-6">7.6 建议的读码顺序（别从 main 开始读）</h3>
+
+<ol class="steps">
+  <li><span class="t"><code>rtkpos()</code> → <code>relpos()</code></span><span class="d">约 300 行，主干的全部骨架。先建立"一个历元做哪几件事"的框架。</span></li>
+  <li><span class="t"><code>ddres()</code></span><span class="d">约 270 行，90% 的坑都在这里：双差怎么拼、H 怎么填、什么情况剔除卫星。</span></li>
+  <li><span class="t"><code>zdres()</code> 只读 1055–1100 行</span><span class="d">45 行的核心循环：几何距离 → 高度角 → 干延迟 → 天线改正 → 残差。</span></li>
+  <li><span class="t"><code>filter()</code></span><span class="d">只看函数头注释里的三个公式，实现是标准 KF，不必逐行。</span></li>
+  <li><span class="t">AR 链：<code>manage_amb_LAMBDA</code> → <code>resamb_LAMBDA</code> → <code>ddidx</code>/<code>restamb</code>/<code>holdamb</code></span><span class="d">先看"什么时候跳过 AR"，再看 LAMBDA 本身。</span></li>
+</ol>
+
+<!-- ================= 8 ================= -->
+<h2 id="s8"><span class="num">8</span>一个历元的单步路线（照着按 F10）</h2>
+
+<p>下面这张表是<b>真实运行</b> <code>2005-04-02 00:00:00 GPST</code>（3040 流动站 / 0759 基准站，静态双差，Saastamoinen）
+的第一个历元。断点打在"位置"列，按 <span class="kbd">F5</span> 命中后一路 <span class="kbd">F10</span>（Step Over），
+"期望值"列就是你应该在 Watch 里看到的数——对不上，说明你停在了别的分支。</p>
+
+<div class="tw"><table>
+<thead><tr><th style="width:34px">#</th><th style="width:210px">位置（函数）</th><th style="width:230px">观察</th><th>期望值 / 说明</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><span class="loc">postpos.c:434</span> procpos()</td><td>历元循环入口</td><td>每个历元读一次观测，配对后调 <code>rtkpos()</code></td></tr>
+<tr><td>2</td><td><span class="loc">rtkpos.c:2346</span> rtkpos()</td><td><span class="watch">n</span></td><td><span class="expect">17</span> = 9 流动站 + 8 基准站</td></tr>
+<tr><td>3</td><td><span class="loc">rtkpos.c:2366</span> 计数</td><td><span class="watch">nu, nr</span></td><td><span class="expect">9, 8</span>；<code>obs[].rcv</code> 必须已排序（1 在前）</td></tr>
+<tr><td>4</td><td><span class="loc">rtkpos.c:2362</span> 基准站坐标</td><td><span class="watch">rtk-&gt;rb[0..2]</span></td><td>来自 <code>opt-&gt;rb</code>；全 0 就说明基准站没设上（后面必出 0 个历元）</td></tr>
+<tr><td>5</td><td><span class="loc">pntpos.c:646</span> pntpos()</td><td><span class="watch">rtk-&gt;sol.rr[2]</span></td><td>单点定位初值，约 75.8 m（比最终解高 1 m 量级，正常）</td></tr>
+<tr><td>6</td><td><span class="loc">rtkpos.c:2452</span> relpos()</td><td><span class="watch">nu, nr</span></td><td>进入相对定位主干</td></tr>
+<tr><td>7</td><td><span class="loc">rtkpos.c:2009</span> satposs()</td><td><span class="watch">rs, dts, svh</span></td><td>17 颗星的位置/钟差；<code>svh</code> 非 0 的星会被剔除</td></tr>
+<tr><td>8</td><td><span class="loc">rtkpos.c:2014</span> zdres(base=1)</td><td><span class="watch">y+nu*nf*2</span></td><td>基准站残差；<code>zhd</code>≈<span class="expect">2.2899 m</span></td></tr>
+<tr><td>9</td><td><span class="loc">rtkpos.c:2038</span> selsat()</td><td><span class="watch">ns, sat[0..]</span></td><td><span class="expect">ns=7</span>；两站共视且基准站 el ≥ 15°</td></tr>
+<tr><td>10</td><td><span class="loc">rtkpos.c:2046</span> udstate()</td><td><span class="watch">rtk-&gt;x[IB(..)]</span></td><td>首个历元把相位偏差状态初始化，<code>x!=0</code> 才参与滤波</td></tr>
+<tr><td>11</td><td><span class="loc">rtkpos.c:2096</span> ddres()</td><td><span class="watch">nv, v[0..3]</span></td><td><span class="expect">nv=24</span> = (7−1)×2 频×2（相位+码）</td></tr>
+<tr><td>12</td><td><span class="loc">rtkpos.c:2106</span> filter()</td><td><span class="watch">info, xp[2]</span></td><td><code>info=0</code>；<code>xp[2]</code>≈<span class="expect">74.8199</span>（浮点解高程）</td></tr>
+<tr><td>13</td><td><span class="loc">rtkpos.c:2142</span> manage_amb_LAMBDA()</td><td><span class="watch">nb, sol.ratio</span></td><td>首历元 ratio 不足 → <code>nb=0</code>，<code>stat=SOLQ_FLOAT</code>(Q=2)</td></tr>
+<tr><td>14</td><td><span class="loc">rtkpos.c:2118</span> 后验 ddres</td><td><span class="watch">nv</span></td><td>用滤波后的 <code>xp</code> 重算残差，供 <code>valpos()</code> 检验</td></tr>
+<tr><td>15</td><td><span class="loc">rtkpos.c:2454</span> outsolstat()</td><td><span class="watch">rtk-&gt;sol.stat</span></td><td>写 <code>.pos</code> / <code>.stat</code>；Q 值即来自这里</td></tr>
+</tbody></table></div>
+
+<div class="bpcard">
+  <div class="bph"><span class="dot"></span>BP-A · rtkpos.c:2096 — 进入 ddres 前</div>
+  <p class="why">这是最值得停的一行。停下后 Watch 里填 <span class="watch">ns</span>、<span class="watch">nv</span>（此时还没算，先看 ns 和 <code>iu/ir</code>），
+  再 <span class="kbd">F11</span> 进 ddres，逐次 <span class="kbd">F10</span> 观察 <code>v[nv]</code> 从 0 递增到 23。
+  第一次进 <code>ddres</code> 时 <code>v</code> 里是随机值（未初始化），不要被吓到。</p>
+</div>
+
+<div class="bpcard">
+  <div class="bph"><span class="dot"></span>BP-B · rtkpos.c:2106 — filter 调用处</div>
+  <p class="why"><b>不要 <span class="kbd">F11</span> 进去。</b> <code>filter()</code> 内部是
+  <code>matmul → matinv → matmul</code> 几十层矩阵循环，F11 会陷进去几百步。
+  在调用行按 <span class="kbd">F10</span> 执行完，直接看 <code>xp[0..2]</code> 和 <code>Pp[0]</code>。
+  若 <code>info&lt;0</code>，说明法方程奇异——九成是 <code>R</code> 非正定或 <code>nv</code> 太少。</p>
+</div>
+
+<div class="bpcard">
+  <div class="bph"><span class="dot"></span>BP-C · rtkpos.c:1438 — ddcov() 调用处</div>
+  <p class="why">看 <code>R</code> 的量级：<code>ddcov</code> 返回后 <code>R[0]</code> 应约为
+  <span class="expect">(0.003)²×2 ≈ 1.8e-5</span>（相位）或按 <code>eratio</code> 放大 100 倍的码方差。
+  <code>R</code> 若出现 0 或负数，后面的 <code>matinv</code> 必然失败。</p>
+</div>
+
+<h3 id="s8-1">8.1 用 trace 反查"我停在了哪一支"</h3>
+
+<p>断点命中后如果拿不准走到了哪个分支，直接看 <code>-x 4</code> 的 trace：函数入口都有一行
+<code>函数名 : 参数</code>。真实片段如下，可以和你调试器里的调用栈一一对应：</p>
+
+<pre>3 relpos  : nu=9 nr=8
+3 zdres   : n=8 rr=-3976219.24 3382373.18 3652512.87      <span class="c">← 基准站</span>
+3 selsat  : nu=9 nr=8
+3 udstate : ns=7
+3 udpos   : tt=0.000
+3 udbias  : tt=0.000 ns=7
+3 zdres   : n=9 rr=-3978242.23 3382841.56 3649902.41      <span class="c">← 流动站</span>
+3 ddres   : dt=0.0000 ns=7
+3 valpos  : nv=24 thres=4.0</pre>
+
+<p class="mini">注意 <code>udtrop</code> / <code>udion</code> <b>没有出现</b>——因为 <code>tropopt=saas</code>、
+<code>ionoopt=off</code> 时这两个函数根本不会被调用（<code>NT=0</code>、<code>NI=0</code>）。
+如果你在它们里面下了断点却永远不命中，原因就在这里，不是断点打错了。</p>
+
+<h3 id="s8-2">8.2 第二次固定：最值钱的一次单步</h3>
+
+<p>第一个历元只能看到浮点解。真正要理解 AR，请把断点挪到第 4 个历元（<code>t=90 s</code>，第一个固定解）：</p>
+
+<div class="tw"><table>
+<thead><tr><th style="width:180px">位置</th><th>你会看到</th></tr></thead>
+<tbody>
+<tr><td><span class="loc">rtkpos.c:1893</span> resamb_LAMBDA 内的 lambda()</td><td><code>nb</code>（参与固定的模糊度个数）、<code>s[0]/s[1]</code>（最小/次小二次型）</td></tr>
+<tr><td><span class="loc">rtkpos.c:1810</span> ratio 检验</td><td><span class="watch">s[1]/s[0]</span>≈<span class="expect">39.7</span>，大于阈值 3 → 通过</td></tr>
+<tr><td><span class="loc">rtkpos.c:1575</span> restamb()</td><td>把双差整数回代成单差相位偏差，写入 <code>xa</code></td></tr>
+<tr><td><span class="loc">rtkpos.c:2166</span> stat=SOLQ_FIX</td><td><code>sol.ratio=39.7</code>、<code>sdn≈2.9 mm</code>、高程 <span class="expect">75.5295</span></td></tr>
+</tbody></table></div>
+
+<!-- ================= 9 ================= -->
+<h2 id="s9"><span class="num">9</span>变量字典与内存布局</h2>
+
+<p>RTKLIB 全部用裸数组 + 列主序，调试器里看到的是一个一维 <code>double*</code>。
+不知道索引公式，Watch 里就只会看到 <code>x[0]=-3978241.9</code> 这种莫名其妙的值。</p>
+
+<h3 id="s9-1">9.1 状态向量 <code>rtk-&gt;x</code> 的分段</h3>
+
+<div class="tree"><span class="t2">rtk-&gt;x[0 .. nx-1]</span>   <span class="cm">/* 本构建 MAXSAT=208, opt-&gt;nf=2 */</span>
+├─ <span class="t3">[0..2]</span>    位置 X/Y/Z（dynamics 打开时 [3..8] 是速度/加速度）   <span class="cm">NP=3</span>
+├─ <span class="t3">[3..]</span>     电离层（ionoopt=est 才有，MAXSAT 个）             <span class="cm">NI=0 或 208</span>
+├─ <span class="t3">[..]</span>      对流层（tropopt&gt;=est 才有，每站 1 个 ZWD）       <span class="cm">NT=0 / 2 / 6</span>
+├─ <span class="t3">[..]</span>      GLONASS 频间偏差（autocal 才有）                  <span class="cm">NL=0 或 2</span>
+└─ <span class="t3">[NR..]</span>   相位偏差（单差模糊度），MAXSAT×NF 个              <span class="cm">NB=416</span>
+
+<span class="cm">静态 + 双频 + iono=off + tropo=saas 时：</span> nx=<span class="hl">419</span>, na=<span class="hl">3</span>, NR=3
+<span class="cm">改成 tropo=est 后：</span>                     nx=<span class="hl">421</span>, na=3,  IT(0)=3, IT(1)=4
+<span class="cm">注：MAXSAT 取决于编译宏。若构建还定义了 ENALEO（MAXSAT=218），nx 会变成 439。</span>
+<span class="cm">    一律以 Watch 里的 rtk-&gt;nx 为准，不要背数字。</span></div>
+
+<p>对应的宏（<code>rtkpos.c:79-92</code>），<b>改状态数必须同时改这里和 <code>rtkinit()</code></b>：</p>
+
+<pre>#define NP(opt)     ((opt)-&gt;dynamics==0?3:9)
+#define NI(opt)     ((opt)-&gt;ionoopt!=IONOOPT_EST?0:MAXSAT)
+#define NT(opt)     ((opt)-&gt;tropopt&lt;TROPOPT_EST?0:((opt)-&gt;tropopt&lt;TROPOPT_ESTG?2:6))
+#define NR(opt)     (NP(opt)+NI(opt)+NT(opt)+NL(opt))
+#define NX(opt)     (NR(opt)+NB(opt))
+#define II(s,opt)   (NP(opt)+(s)-1)                  <span class="c">/* 电离层 */</span>
+#define IT(r,opt)   (NP(opt)+NI(opt)+NT(opt)/2*(r))  <span class="c">/* 对流层：r=0 流动站，1 基准站 */</span>
+#define IB(s,f,opt) (NR(opt)+MAXSAT*(f)+(s)-1)       <span class="c">/* 相位偏差 */</span></pre>
+
+<div class="note"><b>Watch 窗口的坑。</b> <code>IT(0,opt)</code> 是<b>宏</b>，调试器的表达式求值器不认识它。
+要么直接写算好的数字（<code>3</code>、<code>4</code>），要么在源码里临时加一句
+<code>int it0=IT(0,opt);</code> 再 Watch <code>it0</code>。同理 <code>NF(opt)</code>、<code>NR(opt)</code>。</div>
+
+<h3 id="s9-2">9.2 矩阵：列主序 <code>A[i + j*n]</code></h3>
+
+<p>所有 <code>mat(n,m)</code> 都是一维 <code>double[n*m]</code>，第 i 行第 j 列在 <code>A[i+j*n]</code>。
+所以 <code>rtk-&gt;P</code> 里"第 i 个状态的方差"是 <code>P[i+i*nx]</code>，协方差是 <code>P[i+j*nx]</code>。
+调试时最常用的几个：</p>
+
+<div class="tw"><table>
+<thead><tr><th style="width:330px">Watch 表达式</th><th>含义</th><th style="width:150px">首个固定历元期望</th></tr></thead>
+<tbody>
+<tr><td><code>rtk-&gt;nx</code> / <code>rtk-&gt;na</code></td><td>浮点状态数 / 整数状态数</td><td>419 / 3</td></tr>
+<tr><td><code>rtk-&gt;x[0..2]</code></td><td>ECEF 位置（m）</td><td>-3978241.9 3382840.7 3649902.1</td></tr>
+<tr><td><code>rtk-&gt;P[0]</code></td><td>X 的方差（m²）</td><td>≈1e-5</td></tr>
+<tr><td><code>rtk-&gt;sol.stat</code></td><td>解状态 1=fix 2=float 5=single</td><td>1</td></tr>
+<tr><td><code>rtk-&gt;sol.ratio</code></td><td>模糊度检验 ratio</td><td>39.7</td></tr>
+<tr><td><code>rtk-&gt;sol.ns</code></td><td>参与解算的卫星数</td><td>7</td></tr>
+<tr><td><code>rtk-&gt;nfix</code></td><td>连续固定历元数（达到 minfix 才允许 hold）</td><td>1</td></tr>
+<tr><td><code>rtk-&gt;tt</code></td><td>与上一历元的时间差（s）</td><td>30</td></tr>
+<tr><td><code>rtk-&gt;excsat</code> / <code>rtk-&gt;nb_ar</code></td><td>本轮被排除的卫星 / 参与 AR 的模糊度个数</td><td>0 / 0</td></tr>
+</tbody></table></div>
+
+<h3 id="s9-3">9.3 <code>y</code> / <code>v</code> / <code>H</code> / <code>R</code> 的形状</h3>
+
+<div class="grid2">
+<div class="card tight">
+<h4 style="margin-top:0"><code>y</code> — 非差残差（观测 − 模型）</h4>
+<p class="mini">形状 <code>2·nf × n</code>，列主序；<b>行</b>是观测类型，<b>列</b>是卫星。</p>
+<pre>y[f   + i*nf*2]  <span class="c">/* 相位 f，卫星 i */</span>
+y[nf+f + i*nf*2] <span class="c">/* 码   f，卫星 i */</span>
+<span class="c">/* 列 0..nu-1 = 流动站；列 nu.. = 基准站 */</span></pre>
+<p class="mini">所以基准站残差的指针是 <code>y+nu*nf*2</code>（见 <code>relpos.c:2015</code>）。</p>
+</div>
+<div class="card tight">
+<h4 style="margin-top:0"><code>v</code> — 双差新息</h4>
+<p class="mini">长度 <code>ny=ns*nf*2+2</code>，实际用前 <code>nv</code> 个。</p>
+<p class="mini">顺序：<b>按星座分组 → 组内按相位(全部频点)再码 → 每条列出相对参考星的所有卫星对</b>。
+7 星双频 = 6 对 × 4 组观测 = 24。</p>
+</div>
+</div>
+
+<div class="tw"><table>
+<thead><tr><th style="width:150px">量</th><th style="width:190px">维度</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td><code>v</code></td><td><code>ny × 1</code></td><td>双差新息（m）。符号约定：观测 − 模型，所以正值代表"实际距离比模型大"</td></tr>
+<tr><td><code>H</code></td><td><code>nx × ny</code></td><td>设计矩阵，<b>已经是转置形式</b>（<code>filter()</code> 要求 <code>H</code> 为 n×m）</td></tr>
+<tr><td><code>R</code></td><td><code>ny × ny</code></td><td>双差观测协方差，由 <code>Ri+Rj</code> 拼成，按星座块对角</td></tr>
+<tr><td><code>vflg</code></td><td><code>ny × int</code></td><td>每个观测的卫星对与类型编码，见下</td></tr>
+</tbody></table></div>
+
+<h4><code>vflg[n]</code> 的位域解码（直接抄进 Watch）</h4>
+
+<pre>sat1 = (vflg[k]&gt;&gt;16)&amp;0xFF;   <span class="c">/* 参考星 */</span>
+sat2 = (vflg[k]&gt;&gt; 8)&amp;0xFF;   <span class="c">/* 观测星 */</span>
+type = (vflg[k]&gt;&gt; 4)&amp;0xF;    <span class="c">/* 0=载波L, 1=伪距P */</span>
+frq  =  vflg[k]     &amp;0xF;    <span class="c">/* 0 起算的频点索引 */</span>
+<span class="c">/* vflg[k]==(3&lt;&lt;4) 表示这一条是基线长度约束，不是卫星观测 */</span></pre>
+
+<h3 id="s9-4">9.4 卫星状态 <code>rtk-&gt;ssat[sat-1]</code></h3>
+
+<p><code>ssat_t</code>（<code>rtklib.h:1191</code>）是每颗星的"体检表"，排查"为什么不固定"基本都在这里。
+注意<b>下标是 <code>sat-1</code></b>，而 <code>sat</code> 从 1 开始；<code>sat=7</code> 表示 G07。</p>
+
+<div class="tw"><table>
+<thead><tr><th style="width:290px">Watch 表达式</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td><code>rtk-&gt;ssat[6].azel[1]*R2D</code></td><td>G07 在<b>流动站</b>的高度角（度）</td></tr>
+<tr><td><code>rtk-&gt;ssat[6].resp[0]</code> / <code>.resc[0]</code></td><td>L1 伪距 / 载波残差（就是 <code>$SAT</code> 里的 resp/resc）</td></tr>
+<tr><td><code>rtk-&gt;ssat[6].vsat[0]</code> / <code>.fix[0]</code></td><td>是否有效 / 模糊度状态（1 浮点、2 固定、3 hold）</td></tr>
+<tr><td><code>rtk-&gt;ssat[6].slip[0]</code> / <code>.lock[0]</code></td><td>周跳标志 / 锁定计数（&lt;0 表示被 AR 暂时排除）</td></tr>
+<tr><td><code>rtk-&gt;ssat[6].outc[0]</code> / <code>.rejc[0]</code></td><td>失锁计数 / 被剔除次数</td></tr>
+</tbody></table></div>
+
+<h3 id="s9-5">9.5 一行判定：五个最常用的"是/否"表达式</h3>
+
+<pre><span class="c">/* 1. 基准站坐标是不是没设上？ */</span>
+sqrt(rtk-&gt;rb[0]*rtk-&gt;rb[0]+rtk-&gt;rb[1]*rtk-&gt;rb[1]+rtk-&gt;rb[2]*rtk-&gt;rb[2]) &lt; 6.3e6   <span class="c">→ 是则必出 0 历元</span>
+
+<span class="c">/* 2. 这一历元为什么没固定？ */</span>
+rtk-&gt;sol.ratio &lt; rtk-&gt;sol.thres        <span class="c">/* ratio 不够 */</span>
+rtk-&gt;sol.ns    &lt; 5                     <span class="c">/* 星太少 */</span>
+rtk-&gt;P[0]+rtk-&gt;P[1+rtk-&gt;nx]+rtk-&gt;P[2+2*rtk-&gt;nx] &gt; 1.0  <span class="c">/* 位置方差过大，AR 被跳过 */</span>
+
+<span class="c">/* 3. 是不是 R 出问题导致 filter 失败？ */</span>
+R[0] &lt;= 0.0                            <span class="c">/* 方差非正 → matinv 必失败 */</span>
+
+<span class="c">/* 4. 对流层状态到底有没有在工作？ */</span>
+rtk-&gt;x[IT(0,opt)]                       <span class="c">/* 写成数字：x[3]；等于 0 表示还没初始化 */</span>
+
+<span class="c">/* 5. 高程是否被 ZWD 吃掉？ （两者协方差） */</span>
+rtk-&gt;P[2 + 3*rtk-&gt;nx]                   <span class="c">/* 高程与流动站 ZWD 的协方差，量级大 = 强相关 */</span></pre>
+
+<!-- ================= 10 ================= -->
+<h2 id="s10"><span class="num">10</span>十类故障的断点排查法</h2>
+
+<p>下面每一行都是"现象 → 在哪停 → 看什么 → 结论"。这张表是按实际调试顺序排的，
+不是按代码顺序——先定位"哪一步开始不对"，再往回找。</p>
+
+<div class="tw"><table>
+<thead><tr><th style="width:150px">现象</th><th style="width:210px">断点</th><th style="width:250px">看什么</th><th>典型结论</th></tr></thead>
+<tbody>
+<tr><td>输出 0 个历元</td><td><span class="loc">rtkpos.c:2362</span></td><td><code>rtk-&gt;rb</code> 全 0？</td><td><code>ant2-postype</code> 没配，或 <code>-r</code> 没给；<code>refpos</code> 为 0 时用 <code>opt-&gt;rb</code></td></tr>
+<tr><td>全程 Q=2 不固定</td><td><span class="loc">rtkpos.c:1893</span></td><td><code>nb</code>、<code>s[0]</code>、<code>s[1]</code></td><td><code>nb&lt;2</code>=模糊度不够；<code>ratio&lt;thres</code>=数据质量；<code>posvar&gt;thresar[1]</code>=被直接跳过</td></tr>
+<tr><td>固定后又频繁掉</td><td><span class="loc">rtkpos.c:805</span> udbias</td><td><code>ssat[].slip[0]</code>、<code>.lock[0]</code></td><td>周跳误判（<code>thresslip</code> 太紧）或某颗星 <code>lock&lt;0</code> 被 AR 排除</td></tr>
+<tr><td>ratio 异常大（&gt;999）</td><td><span class="loc">rtkpos.c:1438</span></td><td><code>R[0]</code> 是否过小、<code>nv</code> 是否偏多</td><td>形式精度过优 → 二次型被压小；此时 ratio 不代表可靠</td></tr>
+<tr><td>ns 突然减少</td><td><span class="loc">rtkpos.c:1079</span></td><td><code>azel[1]&lt;elmin</code>？<code>satexclude</code> 返回？</td><td>高度角掩蔽 / 星历不健康 / 信噪比掩蔽（<code>snrmask</code>）</td></tr>
+<tr><td>某个历元高程跳变</td><td><span class="loc">rtkpos.c:1213</span> ddres</td><td><code>nv</code> 变了没？</td><td>参考星切换（selsat 顺序变化）会整体平移残差</td></tr>
+<tr><td>filter 返回 info&lt;0</td><td><span class="loc">rtkcmn.c:1470</span></td><td><code>m</code>（=nv）与 <code>n</code>（=nx）</td><td><code>matinv</code> 失败：R 病态、或观测数远小于状态数</td></tr>
+<tr><td>时有时无的解</td><td><span class="loc">rtkpos.c:2031</span></td><td><code>sol.age</code> &gt; <code>maxtdiff</code>？</td><td>基准站与流动站历元不齐（30 s 数据常见于整分钟边界）</td></tr>
+<tr><td>改了宏之后乱码/崩溃</td><td><span class="loc">rtkpos.c:2241</span> rtkinit</td><td><code>rtk-&gt;nx</code> 是否等于 <code>NX(opt)</code></td><td><code>NX</code> 与 <code>rtkinit</code> 里分配的长度不一致 → 越界写</td></tr>
+<tr><td>Watch 显示"已优化掉"</td><td>—</td><td>编译配置</td><td>用了 Release；换 Debug，或对该变量加 <code>volatile</code> 临时观察</td></tr>
+</tbody></table></div>
+
+<div class="bpcard">
+  <div class="bph"><span class="dot"></span>条件断点：只在你关心的那颗星上停</div>
+  <p class="why">在 <code>ddres</code> 的 <code>v[nv]=...</code>（<span class="loc">rtkpos.c:1285</span>）下断点，条件填
+  <span class="watch">sat[j]==7 &amp;&amp; frq==0 &amp;&amp; !code</span>，
+  就只在"G07 的 L1 相位双差"这一条上停下来。否则一历元要停 24 次。
+  命中次数限制（VS 里 "Hit Count"）设成 1，可以直接跳到第一次真值。</p>
+</div>
+
+<!-- ================= 11 ================= -->
+<h2 id="s11"><span class="num">11</span>源码地图（点击直达行号）</h2>
+
+<p>下表行号对应 <code>D:\Downloads\RTKLIB-2.5.1\RTKLIB-2.5.1\src\</code> 的原始源码（时间戳 2026-06-23）。
+行号只是索引，真正的导航靠 Visual Studio 的四个操作——它们比记行号可靠，而且代码改动后依然有效：</p>
+
+<div class="tw"><table>
+<thead><tr><th style="width:250px">VS 操作</th><th style="width:130px">快捷键</th><th>用途</th></tr></thead>
+<tbody>
+<tr><td><b>转到定义</b></td><td><span class="kbd">F12</span></td><td>光标停在 <code>relpos(</code> 上按下，直接跳进函数体；从 <code>rtkpos()</code> 一路 F12 就把主干走完了</td></tr>
+<tr><td><b>查找所有引用</b></td><td><span class="kbd">Shift</span>+<span class="kbd">F12</span></td><td>想知道"谁还调了 <code>tropmodel()</code>"——答案是 PPP 也调它，改模型时别只测 RTK</td></tr>
+<tr><td><b>查看调用层次结构</b></td><td>右键菜单</td><td>双向树：谁调我 + 我调谁。读 AR 链（<code>manage_amb_LAMBDA</code>→<code>resamb_LAMBDA</code>→<code>ddidx</code>）最顺手</td></tr>
+<tr><td><b>转到行</b></td><td><span class="kbd">Ctrl</span>+<span class="kbd">G</span></td><td>按下表输入行号；行号漂移后改用 <span class="kbd">Ctrl</span>+<span class="kbd">F</span> 搜函数名</td></tr>
+</tbody></table></div>
+
+<p class="mini">下表 <span class="loc">文件:行</span> 是可直接抄进 <span class="kbd">Ctrl</span>+<span class="kbd">G</span> 的坐标。
+建议在 <code>rtklib.sln</code> 里先按 <span class="kbd">Ctrl</span>+<span class="kbd">O</span> 打开 <code>rtkpos.c</code>，
+再对照本表把断点一次性下好。</p>
+
+<input id="mapfilter" placeholder="输入函数名过滤，例如 ddres / filter / zdres / udbias …">
+
+<div class="tw" style="margin-top:10px"><table id="maptable">
+<thead><tr><th style="width:230px">函数</th><th style="width:150px">位置</th><th>作用与调试看点</th></tr></thead>
+<tbody>
+<tr><td><code>rtkpos()</code></td><td><span class="loc">rtkpos.c:2346</span></td><td>单历元总控：设基准站坐标 → pntpos → relpos → outsolstat</td></tr>
+<tr><td><code>relpos()</code></td><td><span class="loc">rtkpos.c:1977</span></td><td>相对定位主干，所有子步骤的调度点</td></tr>
+<tr><td><code>satposs()</code></td><td><span class="loc">ephemeris.c:781</span></td><td>卫星位置/钟差；<code>svh</code> 非 0 的星后续会被剔除</td></tr>
+<tr><td><code>zdres()</code></td><td><span class="loc">rtkpos.c:1022</span></td><td>非差残差；核心循环在 1055–1100</td></tr>
+<tr><td><code>zdres_sat()</code></td><td><span class="loc">rtkpos.c:961</span></td><td>单星相位/码残差，<code>y</code> 的填充处</td></tr>
+<tr><td><code>selsat()</code></td><td><span class="loc">rtkpos.c:465</span></td><td>公共星选择；<code>iu/ir</code> 索引在这里生成</td></tr>
+<tr><td><code>udstate()</code></td><td><span class="loc">rtkpos.c:930</span></td><td>时间更新调度；决定哪些状态"活过来"</td></tr>
+<tr><td><code>udbias()</code></td><td><span class="loc">rtkpos.c:805</span></td><td>周跳探测 + 相位偏差初始化（"为什么这颗星不能固定"的答案多在这里）</td></tr>
+<tr><td><code>udtrop()</code></td><td><span class="loc">rtkpos.c:601</span></td><td>两站 ZWD 随机游走；<code>INIT_ZWD=0.15</code> 在 71 行</td></tr>
+<tr><td><code>ddres()</code></td><td><span class="loc">rtkpos.c:1213</span></td><td>双差核心：<code>v</code> 在 1285 行生成，<code>H</code>/<code>Ri</code>/<code>Rj</code> 紧随其后</td></tr>
+<tr><td><code>ddcov()</code></td><td><span class="loc">rtkpos.c:1101</span></td><td>拼双差协方差；调用在 1438 行</td></tr>
+<tr><td><code>varerr()</code></td><td><span class="loc">rtkpos.c:401</span></td><td>观测方差模型：基础项/高度角项/基线长项/SNR 项</td></tr>
+<tr><td><code>prectrop()</code></td><td><span class="loc">rtkpos.c:1158</span></td><td>对流层双差偏导，索引 <code>IT(r)</code></td></tr>
+<tr><td><code>filter()</code></td><td><span class="loc">rtkcmn.c:1479</span></td><td>先压缩 <code>x[i]==0</code> 的状态，再调 <code>filter_()</code>（1459 行）</td></tr>
+<tr><td><code>tropmodel()</code></td><td><span class="loc">rtkcmn.c:3778</span></td><td>标准大气 + Saastamoinen，只算干延迟（<code>humi=0</code>）</td></tr>
+<tr><td><code>tropmapf()</code></td><td><span class="loc">rtkcmn.c:3871</span></td><td>NMF 映射函数（<code>nmf()</code> 在 3813 行）</td></tr>
+<tr><td><code>resamb_LAMBDA()</code></td><td><span class="loc">rtkpos.c:1700</span></td><td>LAMBDA 搜索 + ratio 检验 + 回代</td></tr>
+<tr><td><code>manage_amb_LAMBDA()</code></td><td><span class="loc">rtkpos.c:1826</span></td><td>EX 特有：AR 前置判断、失败时轮换排除一颗星重试</td></tr>
+<tr><td><code>restamb()</code> / <code>holdamb()</code></td><td><span class="loc">rtkpos.c:1575</span></td><td>双差整数 → 单差偏差；fix-and-hold 注入（1603 行）</td></tr>
+<tr><td><code>lambda()</code></td><td><span class="loc">lambda.c:180</span></td><td>整数最小二乘搜索（LD 分解在 28 行，gauss 在 46 行）</td></tr>
+<tr><td><code>valpos()</code></td><td><span class="loc">rtkpos.c:1948</span></td><td>后验残差 4σ 检验；<b>只报错不剔除</b></td></tr>
+<tr><td><code>rtkoutstat()</code></td><td><span class="loc">rtkpos.c:217</span></td><td>写 <code>$POS/$SAT/$TROP</code>；<code>-y 1</code> 只写状态，<code>-y 2</code> 连残差</td></tr>
+<tr><td><code>postpos()</code> / <code>procpos()</code></td><td><span class="loc">postpos.c:1381</span></td><td>批处理入口 / 历元循环（434 行）</td></tr>
+<tr><td><code>pntpos()</code> / <code>estpos()</code></td><td><span class="loc">pntpos.c:646</span></td><td>单点定位初值；<code>estpos</code> 在 401 行，<code>rescode</code> 在 277 行</td></tr>
+</tbody></table></div>
+
+<p class="mini" id="mapcount">共 24 个关键函数。</p>
+
+<!-- ================= 12 ================= -->
+<h2 id="s12"><span class="num">12</span>调试检查清单</h2>
+
+<ul class="chk">
+  <li><b>先跑一遍未修改的源码</b>，把 <code>.pos</code> 存成 <code>baseline.pos</code> 并记下 MD5。之后每次改代码都先和它比，否则你分不清"改坏了"还是"本来就这样"。</li>
+  <li><b>Debug 配置确认三件事</b>：<code>/Od</code>、<code>/Zi</code>、<code>exe</code> 与 <code>pdb</code> 同名同目录。断点是空心圆 = 符号没加载。</li>
+  <li><b>先用 <code>-ts</code>/<code>-te</code> 截 1–2 分钟</b>的数据调试。全天数据一个断点要按几十次 F5。</li>
+  <li><b>第一个断点永远打在 <code>rtkpos.c:2096</code></b>（ddres 调用前），确认 <code>ns</code>、<code>nu</code>、<code>nr</code> 和 trace 里的数字一致，再往里走。</li>
+  <li><b>不要在 <code>matmul</code>/<code>matinv</code> 里 <span class="kbd">F11</span></b>，用 <span class="kbd">F10</span> 跨过，或 <span class="kbd">Shift</span>+<span class="kbd">F11</span> 跳出。</li>
+  <li><b>变量显示"已优化掉"就换 Debug</b>，不要试图通过加 <code>printf</code> 绕过——会改变时序。</li>
+  <li><b>宏不进 Watch</b>：<code>IT()</code>、<code>NF()</code>、<code>NR()</code> 求不出值，先算成数字或加临时变量。</li>
+  <li><b>改状态相关代码后，第一件事是 Watch <code>rtk-&gt;nx</code></b>，必须等于 <code>NX(opt)</code>。</li>
+  <li><b>每次只改一个开关</b>（<code>tropopt</code>、<code>ionoopt</code>、<code>armode</code>），改完先看 <code>nv</code> 有没有变——<code>nv</code> 变了说明观测集合变了，不能和上次直接比。</li>
+  <li><b>保留 trace</b>：<code>-x 3</code> 的日志比调试器截图有用，出问题能回溯到具体历元和卫星。</li>
+</ul>
+
+<div class="ok" style="margin-top:22px">
+  <b>一句话总结。</b> 静态读代码解决"这段在做什么"，单步调试解决"这一次为什么这样"。
+  前者靠第 2–6 节的流程与函数表，后者靠本节的
+  <b>可调试二进制 + 15 步路线 + 变量字典 + 故障表</b>。三者对齐之后，
+  <code>rtkpos.c</code> 那 2457 行里真正需要你逐行读的，其实不到 600 行。
+</div>
+
+</main>
+</div>
+
+<a href="#" class="top" title="回到顶部">↑</a>
+
+<script>
+(function(){
+  var links = Array.prototype.slice.call(document.querySelectorAll('#toc a'));
+  var map = {};
+  links.forEach(function(a){
+    var id = a.getAttribute('href').slice(1);
+    var el = document.getElementById(id);
+    if (el) map[id] = a;
+  });
+  var targets = Object.keys(map).map(function(id){ return document.getElementById(id); });
+
+  function setActive(id){
+    links.forEach(function(a){ a.classList.remove('active'); });
+    if (map[id]) map[id].classList.add('active');
+  }
+
+  var io = new IntersectionObserver(function(entries){
+    var visible = entries.filter(function(e){ return e.isIntersecting; });
+    if (!visible.length) return;
+    visible.sort(function(a,b){ return a.boundingClientRect.top - b.boundingClientRect.top; });
+    setActive(visible[0].target.id);
+  }, { rootMargin: '-15% 0px -70% 0px', threshold: 0 });
+
+  targets.forEach(function(t){ if (t) io.observe(t); });
+
+  // 平滑滚动 + 侧栏高亮同步
+  links.forEach(function(a){
+    a.addEventListener('click', function(){
+      setActive(a.getAttribute('href').slice(1));
+    });
+  });
+})();
+</script>
+
+<script>
+(function(){
+  var inp=document.getElementById('mapfilter');
+  var tbl=document.getElementById('maptable');
+  if(!inp||!tbl||!tbl.tBodies.length) return;
+  var rows=Array.prototype.slice.call(tbl.tBodies[0].rows);
+  var cnt=document.getElementById('mapcount');
+  function apply(){
+    var q=inp.value.trim().toLowerCase(), n=0;
+    rows.forEach(function(r){
+      var hit=!q||r.textContent.toLowerCase().indexOf(q)>=0;
+      r.style.display=hit?'':'none';
+      if(hit) n++;
+    });
+    if(cnt) cnt.textContent='显示 '+n+' / '+rows.length+' 个函数';
+  }
+  inp.addEventListener('input',apply);
+  document.addEventListener('keydown',function(e){
+    if(e.key==='/'&&document.activeElement.tagName!=='INPUT'){
+      e.preventDefault(); inp.focus();
+    }
+  });
+  apply();
+})();
+</script>
+</body>
+</html>
